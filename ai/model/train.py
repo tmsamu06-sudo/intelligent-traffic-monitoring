@@ -1,8 +1,12 @@
 from ultralytics import YOLO
 import torch
 import time
+from pathlib import Path
 
 start_time = time.perf_counter()
+
+BASE_DIR = Path(__file__).resolve().parent
+DATA_PATH = BASE_DIR.parent / "dataset" / "data.yaml"
 
 assert torch.cuda.is_available(), "CUDA GPU is not available!"
 
@@ -11,7 +15,7 @@ print(f"GPU: {torch.cuda.get_device_name(0)}")
 model = YOLO("yolo11n.pt")
 
 results = model.train(
-    data="../dataset/data.yaml",
+    data=str(DATA_PATH),
     epochs=100,
     imgsz=640,
     batch=16,
