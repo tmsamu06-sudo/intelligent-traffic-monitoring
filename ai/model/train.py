@@ -8,9 +8,6 @@ start_time = time.perf_counter()
 BASE_DIR = Path(__file__).resolve().parent
 DATA_PATH = BASE_DIR.parent / "dataset" / "data.yaml"
 
-assert torch.cuda.is_available(), "CUDA GPU is not available!"
-
-print(f"GPU: {torch.cuda.get_device_name(0)}")
 
 model = YOLO("yolo11n.pt")
 
@@ -19,13 +16,10 @@ results = model.train(
     epochs=100,
     imgsz=640,
     batch=16,
-    device=0,
-    workers=4,
-    amp=True,
     patience=20,
     save=True,
     save_period=10,
-    project="runs/detect",
+    project=BASE_DIR.parent / "model/runs/detect",
     name="yolo11_detector",
 )
 
