@@ -212,3 +212,137 @@ def iter_source_frames(source):
 
     else:
         raise ValueError("Unknown source kind")
+
+
+def normalize_result(result, class_names, frame_shape):
+    observations = []
+
+    boxes = result.boxes
+
+    if boxes is None or len(boxes) == 0:
+        return observations
+
+    if tuple(result.orig_shape) != tuple(frame_shape[:2]):
+        raise ValueError("Result and frame dimensions differ")
+
+    coordinates = boxes.xyxy.cpu().tolist()
+    class_ids = boxes.cls.cpu().tolist()
+    confidences = boxes.conf.cpu().tolist()
+
+    if boxes.id is None:
+        track_ids = [None] * len(boxes)
+    else:
+        track_ids = boxes.id.cpu().tolist()
+
+    if not (
+        len(coordinates)
+        == len(class_ids)
+        == len(confidences)
+        == len(track_ids)
+        == len(boxes)
+    ):
+        raise ValueError("Inconsistent detection data")
+
+    seen_ids = set()
+
+    for i in range(len(boxes)):
+        bbox = coordinates[i]
+        class_id = class_ids[i]
+        confidence = confidences[i]
+        track_id = track_ids[i]
+
+        # Validate bounding box
+        if len(bbox) != 4:
+            raise ValueError("Invalid bounding box format")
+
+        if not all(math.isfinite(value) for value in bbox):
+            raise ValueError("Invalid bounding box coordinates")
+
+        x1, y1, x2, y2 = bbox
+
+        if x2 <= x1 or y2 <= y1:
+            raise ValueError("Invalid bounding box dimensions")
+
+        # Validate class ID
+        if not math.isfinite(class_id) or class_id % 1 != 0:
+            raise ValueError("Invalid class ID")
+
+        class_id = int(class_id)
+
+        if class_id < 0 or class_id >= len(class_names):
+            raise ValueError(f"Unknown class ID: {class_id}")
+
+        # Validate confidence
+        if not math.isfinite(confidence):
+            raise ValueError("Invalid confidence")
+
+        if not 0 <= confidence <= 1:
+            raise ValueError("Confidence outside valid range")
+
+        # Validate track ID
+        if track_id is not None:
+            if (
+                not math.isfinite(track_id)
+                or track_id % 1 != 0
+                or track_id <= 0
+            ):
+                raise ValueError("Invalid track ID")
+
+            track_id = int(track_id)
+
+            if track_id in seen_ids:
+                raise ValueError(f"Duplicate track ID: {track_id}")
+
+            seen_ids.add(track_id)
+
+        observation = {
+            "bbox_xyxy": bbox,
+            "class_id": class_id,
+            "class_name": class_names[class_id],
+            "confidence": confidence,
+            "track_id": track_id,
+        }
+
+        observations.append(observation)
+
+    return observations
+
+def update_track_history(
+    history,
+    observations,
+    frame_index,
+    max_points=30,
+    max_age_frames=60
+):
+    if max_points <= 0 or max_age_frames <= 0:
+        raise ValueError("Invalid history limits")
+
+    # Remove inactive tracks
+    for track_id in list(history):
+        last_frame = history[track_id][-1][0]
+
+        if frame_index - last_frame >= max_age_frames:
+            del history[track_id]
+
+    # Update active tracks
+    for observation in observations:
+        track_id = observation["track_id"]
+
+        if track_id is None:
+            continue
+
+        x1, y1, x2, y2 = observation["bbox_xyxy"]
+
+        center_x = (x1 + x2) / 2
+        center_y = (y1 + y2) / 2
+
+        if track_id not in history:
+            history[track_id] = []
+
+        history[track_id].append(
+            (frame_index, center_x, center_y)
+        )
+
+        history[track_id] = history[track_id][-max_points:]
+
+    return history
