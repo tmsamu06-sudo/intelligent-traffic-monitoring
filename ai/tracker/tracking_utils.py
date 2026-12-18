@@ -3,13 +3,14 @@ import math
 import cv2
 import warnings
 
+import yaml
+
+
 def inspect_source(source_path, expected_fps=None):
     source_path = Path(source_path)
 
     if not source_path.exists():
-        raise FileNotFoundError(
-            f"Source does not exist: {source_path}"
-        )
+        raise FileNotFoundError(f"Source does not exist: {source_path}")
 
     if not source_path.is_file():
         raise ValueError("Source must be a file")
@@ -20,31 +21,19 @@ def inspect_source(source_path, expected_fps=None):
         return inspect_video(source_path, expected_fps)
 
     elif suffix in [".jpg", ".jpeg", ".png"]:
-        return inspect_image_sequence(
-            source_path, expected_fps
-        )
+        return inspect_image_sequence(source_path, expected_fps)
 
     else:
         raise ValueError(f"Unsupported format: {suffix}")
 
 
 def inspect_image_sequence(source_path, expected_fps):
-    if (
-        expected_fps is None
-        or not math.isfinite(expected_fps)
-        or expected_fps <= 0
-    ):
-        raise ValueError(
-            "Image sequences require a valid source FPS"
-        )
+    if expected_fps is None or not math.isfinite(expected_fps) or expected_fps <= 0:
+        raise ValueError("Image sequences require a valid source FPS")
 
     source_id = source_path.stem.split("_img")[0]
 
-    files = list(
-        source_path.parent.glob(
-            f"{source_id}_img*{source_path.suffix}"
-        )
-    )
+    files = list(source_path.parent.glob(f"{source_id}_img*{source_path.suffix}"))
 
     if not files:
         raise ValueError("No sequence frames found")
@@ -57,18 +46,10 @@ def inspect_image_sequence(source_path, expected_fps):
 
     frame_files.sort(key=lambda item: item[0])
 
-    frame_numbers = [
-        number for number, file in frame_files
-    ]
+    frame_numbers = [number for number, file in frame_files]
 
-    expected_numbers = list(
-        range(frame_numbers[0], frame_numbers[-1] + 1)
-    )
-
-    if frame_numbers != expected_numbers:
-        raise ValueError(
-            f"Missing or duplicate frames in {source_id}"
-        )
+    if any(b != a + 1 for a, b in zip(frame_numbers, frame_numbers[1:])):
+        raise ValueError(f"Missing or duplicate frames in {source_id}")
 
     first_image = cv2.imread(str(frame_files[0][1]))
 
@@ -84,9 +65,7 @@ def inspect_image_sequence(source_path, expected_fps):
             raise ValueError(f"Cannot read frame: {file}")
 
         if image.shape[:2] != (height, width):
-            raise ValueError(
-                f"Inconsistent frame resolution: {file}"
-            )
+            raise ValueError(f"Inconsistent frame resolution: {file}")
 
     return {
         "source_id": source_id,
@@ -99,6 +78,7 @@ def inspect_image_sequence(source_path, expected_fps):
         "frame_files": frame_files,
     }
 
+
 def inspect_video(source_path, expected_fps=None):
     capture = cv2.VideoCapture(str(source_path))
 
@@ -108,9 +88,7 @@ def inspect_video(source_path, expected_fps=None):
 
         fps = capture.get(cv2.CAP_PROP_FPS)
 
-        total_frames = int(
-            capture.get(cv2.CAP_PROP_FRAME_COUNT)
-        )
+        total_frames = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
 
         success, frame = capture.read()
 
@@ -126,12 +104,8 @@ def inspect_video(source_path, expected_fps=None):
             raise ValueError("Invalid video FPS")
 
         if expected_fps is not None:
-            if not math.isclose(
-                fps, expected_fps, abs_tol=0.01
-            ):
-                raise ValueError(
-                    f"Expected {expected_fps} FPS, got {fps}"
-                )
+            if not math.isclose(fps, expected_fps, abs_tol=0.01):
+                raise ValueError(f"Expected {expected_fps} FPS, got {fps}")
 
         return {
             "source_id": source_path.stem,
@@ -149,25 +123,16 @@ def inspect_video(source_path, expected_fps=None):
 
 def iter_source_frames(source):
     if source["kind"] == "image_sequence":
-
-        for frame_index, item in enumerate(
-            source["frame_files"], start=1
-        ):
+        for frame_index, item in enumerate(source["frame_files"], start=1):
             source_frame_index, file = item
 
             frame = cv2.imread(str(file))
 
             if frame is None:
-                raise ValueError(
-                    f"Cannot read frame: {file}"
-                )
+                raise ValueError(f"Cannot read frame: {file}")
 
-            if frame.shape[:2] != (
-                source["height"], source["width"]
-            ):
-                raise ValueError(
-                    f"Invalid frame resolution: {file}"
-                )
+            if frame.shape[:2] != (source["height"], source["width"]):
+                raise ValueError(f"Invalid frame resolution: {file}")
 
             yield frame_index, source_frame_index, frame
 
@@ -187,7 +152,8 @@ def iter_source_frames(source):
                     break
 
                 if frame is None or frame.shape[:2] != (
-                    source["height"], source["width"]
+                    source["height"],
+                    source["width"],
                 ):
                     raise ValueError("Invalid video frame")
 
@@ -198,10 +164,7 @@ def iter_source_frames(source):
             if frame_index == 0:
                 raise ValueError("No readable video frames")
 
-            if (
-                source["total_frames"] > 0
-                and frame_index != source["total_frames"]
-            ):
+            if source["total_frames"] > 0 and frame_index != source["total_frames"]:
                 warnings.warn(
                     f"Video metadata reports {source['total_frames']} frames, "
                     f"but {frame_index} frames were decoded."
@@ -281,11 +244,7 @@ def normalize_result(result, class_names, frame_shape):
 
         # Validate track ID
         if track_id is not None:
-            if (
-                not math.isfinite(track_id)
-                or track_id % 1 != 0
-                or track_id <= 0
-            ):
+            if not math.isfinite(track_id) or track_id % 1 != 0 or track_id <= 0:
                 raise ValueError("Invalid track ID")
 
             track_id = int(track_id)
@@ -307,12 +266,9 @@ def normalize_result(result, class_names, frame_shape):
 
     return observations
 
+
 def update_track_history(
-    history,
-    observations,
-    frame_index,
-    max_points=30,
-    max_age_frames=60
+    history, observations, frame_index, max_points=30, max_age_frames=60
 ):
     if max_points <= 0 or max_age_frames <= 0:
         raise ValueError("Invalid history limits")
@@ -339,10 +295,91 @@ def update_track_history(
         if track_id not in history:
             history[track_id] = []
 
-        history[track_id].append(
-            (frame_index, center_x, center_y)
-        )
+        history[track_id].append((frame_index, center_x, center_y))
 
         history[track_id] = history[track_id][-max_points:]
 
     return history
+
+
+# Paths are relative to the repository, regardless of where the app starts.
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_SETTINGS = {
+    "weights_path": "ai/model/runs/detect/yolo11_detector/weights/best.pt",
+    "tracker_config_path": "ai/tracker/bytetrack.yaml",
+    "output_dir": "outputs/tracking",
+    "device": 0,
+    "imgsz": 640,
+    "detector_conf": 0.10,
+    "nms_iou": 0.70,
+    "max_history_points": 30,
+    "history_max_age_frames": 60,
+}
+
+
+def resolve_project_paths(project_root, settings):
+    """Return a copy with absolute paths. Leave directory creation to the writer."""
+    root = Path(project_root).expanduser().resolve()
+    resolved = settings.copy()
+    for key in ("weights_path", "tracker_config_path", "output_dir"):
+        value = settings.get(key)
+        if not isinstance(value, (str, Path)) or not str(value).strip():
+            raise ValueError(f"{key} must be a non-empty path")
+        resolved[key] = (root / Path(value).expanduser()).resolve()
+    return resolved
+
+
+def _check_threshold(name, value):
+    if type(value) not in (int, float) or not 0 <= value <= 1:
+        raise ValueError(f"{name} must be a number between 0 and 1")
+
+
+def validate_settings(settings, project_root=PROJECT_ROOT):
+    unknown = settings.keys() - DEFAULT_SETTINGS.keys()
+    if unknown:
+        raise ValueError(f"Unknown tracking settings: {sorted(unknown)}")
+    config = resolve_project_paths(project_root, DEFAULT_SETTINGS | settings)
+    for key in ("weights_path", "tracker_config_path"):
+        path = config[key]
+        if not path.is_file():
+            raise FileNotFoundError(f"{key} not found: {path}")
+        if path.stat().st_size == 0:
+            raise ValueError(f"{key} is empty: {path}")
+
+    output = config["output_dir"]
+    if output.exists() and not output.is_dir():
+        raise NotADirectoryError(output)
+
+    for key in ("imgsz", "max_history_points", "history_max_age_frames"):
+        if type(config[key]) is not int or config[key] <= 0:
+            raise ValueError(f"{key} must be a positive integer")
+    device = config["device"]
+    if not (
+        (type(device) is int and device >= 0)
+        or (isinstance(device, str) and device.strip())
+    ):
+        raise ValueError("device must be a GPU index or a non-empty device name")
+    for key in ("detector_conf", "nms_iou"):
+        _check_threshold(key, config[key])
+
+    path = config["tracker_config_path"]
+    try:
+        tracker = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as error:
+        raise ValueError(f"Invalid tracker YAML: {path}") from error
+    if not isinstance(tracker, dict) or tracker.get("tracker_type") != "bytetrack":
+        raise ValueError(f"Expected a ByteTrack configuration in {path}")
+    for key in (
+        "track_low_thresh",
+        "track_high_thresh",
+        "new_track_thresh",
+        "match_thresh",
+    ):
+        _check_threshold(key, tracker.get(key))
+    if tracker["track_low_thresh"] >= tracker["track_high_thresh"]:
+        raise ValueError("track_low_thresh must be lower than track_high_thresh")
+    if type(tracker.get("track_buffer")) is not int or tracker["track_buffer"] < 0:
+        raise ValueError("track_buffer must be a non-negative integer")
+    if type(tracker.get("fuse_score")) is not bool:
+        raise ValueError("fuse_score must be a boolean")
+    return config
