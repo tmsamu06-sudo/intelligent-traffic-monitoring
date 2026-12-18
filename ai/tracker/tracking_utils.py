@@ -1,0 +1,348 @@
+from pathlib import Path
+import math
+import cv2
+import warnings
+
+def inspect_source(source_path, expected_fps=None):
+    source_path = Path(source_path)
+
+    if not source_path.exists():
+        raise FileNotFoundError(
+            f"Source does not exist: {source_path}"
+        )
+
+    if not source_path.is_file():
+        raise ValueError("Source must be a file")
+
+    suffix = source_path.suffix.lower()
+
+    if suffix in [".mp4", ".avi", ".mov", ".mkv"]:
+        return inspect_video(source_path, expected_fps)
+
+    elif suffix in [".jpg", ".jpeg", ".png"]:
+        return inspect_image_sequence(
+            source_path, expected_fps
+        )
+
+    else:
+        raise ValueError(f"Unsupported format: {suffix}")
+
+
+def inspect_image_sequence(source_path, expected_fps):
+    if (
+        expected_fps is None
+        or not math.isfinite(expected_fps)
+        or expected_fps <= 0
+    ):
+        raise ValueError(
+            "Image sequences require a valid source FPS"
+        )
+
+    source_id = source_path.stem.split("_img")[0]
+
+    files = list(
+        source_path.parent.glob(
+            f"{source_id}_img*{source_path.suffix}"
+        )
+    )
+
+    if not files:
+        raise ValueError("No sequence frames found")
+
+    frame_files = []
+
+    for file in files:
+        frame_number = int(file.stem.split("_img")[1])
+        frame_files.append((frame_number, file))
+
+    frame_files.sort(key=lambda item: item[0])
+
+    frame_numbers = [
+        number for number, file in frame_files
+    ]
+
+    expected_numbers = list(
+        range(frame_numbers[0], frame_numbers[-1] + 1)
+    )
+
+    if frame_numbers != expected_numbers:
+        raise ValueError(
+            f"Missing or duplicate frames in {source_id}"
+        )
+
+    first_image = cv2.imread(str(frame_files[0][1]))
+
+    if first_image is None:
+        raise ValueError("Cannot read first frame")
+
+    height, width = first_image.shape[:2]
+
+    for frame_number, file in frame_files[1:]:
+        image = cv2.imread(str(file))
+
+        if image is None:
+            raise ValueError(f"Cannot read frame: {file}")
+
+        if image.shape[:2] != (height, width):
+            raise ValueError(
+                f"Inconsistent frame resolution: {file}"
+            )
+
+    return {
+        "source_id": source_id,
+        "path": str(source_path),
+        "kind": "image_sequence",
+        "width": width,
+        "height": height,
+        "fps": float(expected_fps),
+        "total_frames": len(frame_files),
+        "frame_files": frame_files,
+    }
+
+def inspect_video(source_path, expected_fps=None):
+    capture = cv2.VideoCapture(str(source_path))
+
+    try:
+        if not capture.isOpened():
+            raise ValueError("Cannot open video")
+
+        fps = capture.get(cv2.CAP_PROP_FPS)
+
+        total_frames = int(
+            capture.get(cv2.CAP_PROP_FRAME_COUNT)
+        )
+
+        success, frame = capture.read()
+
+        if not success or frame is None:
+            raise ValueError("Cannot read first video frame")
+
+        height, width = frame.shape[:2]
+
+        if width <= 0 or height <= 0:
+            raise ValueError("Invalid video resolution")
+
+        if not math.isfinite(fps) or fps <= 0:
+            raise ValueError("Invalid video FPS")
+
+        if expected_fps is not None:
+            if not math.isclose(
+                fps, expected_fps, abs_tol=0.01
+            ):
+                raise ValueError(
+                    f"Expected {expected_fps} FPS, got {fps}"
+                )
+
+        return {
+            "source_id": source_path.stem,
+            "path": str(source_path),
+            "kind": "video",
+            "width": width,
+            "height": height,
+            "fps": fps,
+            "total_frames": total_frames,
+        }
+
+    finally:
+        capture.release()
+
+
+def iter_source_frames(source):
+    if source["kind"] == "image_sequence":
+
+        for frame_index, item in enumerate(
+            source["frame_files"], start=1
+        ):
+            source_frame_index, file = item
+
+            frame = cv2.imread(str(file))
+
+            if frame is None:
+                raise ValueError(
+                    f"Cannot read frame: {file}"
+                )
+
+            if frame.shape[:2] != (
+                source["height"], source["width"]
+            ):
+                raise ValueError(
+                    f"Invalid frame resolution: {file}"
+                )
+
+            yield frame_index, source_frame_index, frame
+
+    elif source["kind"] == "video":
+        capture = cv2.VideoCapture(source["path"])
+
+        try:
+            if not capture.isOpened():
+                raise ValueError("Cannot open video")
+
+            frame_index = 0
+
+            while True:
+                success, frame = capture.read()
+
+                if not success:
+                    break
+
+                if frame is None or frame.shape[:2] != (
+                    source["height"], source["width"]
+                ):
+                    raise ValueError("Invalid video frame")
+
+                frame_index += 1
+
+                yield frame_index, None, frame
+
+            if frame_index == 0:
+                raise ValueError("No readable video frames")
+
+            if (
+                source["total_frames"] > 0
+                and frame_index != source["total_frames"]
+            ):
+                warnings.warn(
+                    f"Video metadata reports {source['total_frames']} frames, "
+                    f"but {frame_index} frames were decoded."
+                )
+
+        finally:
+            capture.release()
+
+    else:
+        raise ValueError("Unknown source kind")
+
+
+def normalize_result(result, class_names, frame_shape):
+    observations = []
+
+    boxes = result.boxes
+
+    if boxes is None or len(boxes) == 0:
+        return observations
+
+    if tuple(result.orig_shape) != tuple(frame_shape[:2]):
+        raise ValueError("Result and frame dimensions differ")
+
+    coordinates = boxes.xyxy.cpu().tolist()
+    class_ids = boxes.cls.cpu().tolist()
+    confidences = boxes.conf.cpu().tolist()
+
+    if boxes.id is None:
+        track_ids = [None] * len(boxes)
+    else:
+        track_ids = boxes.id.cpu().tolist()
+
+    if not (
+        len(coordinates)
+        == len(class_ids)
+        == len(confidences)
+        == len(track_ids)
+        == len(boxes)
+    ):
+        raise ValueError("Inconsistent detection data")
+
+    seen_ids = set()
+
+    for i in range(len(boxes)):
+        bbox = coordinates[i]
+        class_id = class_ids[i]
+        confidence = confidences[i]
+        track_id = track_ids[i]
+
+        # Validate bounding box
+        if len(bbox) != 4:
+            raise ValueError("Invalid bounding box format")
+
+        if not all(math.isfinite(value) for value in bbox):
+            raise ValueError("Invalid bounding box coordinates")
+
+        x1, y1, x2, y2 = bbox
+
+        if x2 <= x1 or y2 <= y1:
+            raise ValueError("Invalid bounding box dimensions")
+
+        # Validate class ID
+        if not math.isfinite(class_id) or class_id % 1 != 0:
+            raise ValueError("Invalid class ID")
+
+        class_id = int(class_id)
+
+        if class_id < 0 or class_id >= len(class_names):
+            raise ValueError(f"Unknown class ID: {class_id}")
+
+        # Validate confidence
+        if not math.isfinite(confidence):
+            raise ValueError("Invalid confidence")
+
+        if not 0 <= confidence <= 1:
+            raise ValueError("Confidence outside valid range")
+
+        # Validate track ID
+        if track_id is not None:
+            if (
+                not math.isfinite(track_id)
+                or track_id % 1 != 0
+                or track_id <= 0
+            ):
+                raise ValueError("Invalid track ID")
+
+            track_id = int(track_id)
+
+            if track_id in seen_ids:
+                raise ValueError(f"Duplicate track ID: {track_id}")
+
+            seen_ids.add(track_id)
+
+        observation = {
+            "bbox_xyxy": bbox,
+            "class_id": class_id,
+            "class_name": class_names[class_id],
+            "confidence": confidence,
+            "track_id": track_id,
+        }
+
+        observations.append(observation)
+
+    return observations
+
+def update_track_history(
+    history,
+    observations,
+    frame_index,
+    max_points=30,
+    max_age_frames=60
+):
+    if max_points <= 0 or max_age_frames <= 0:
+        raise ValueError("Invalid history limits")
+
+    # Remove inactive tracks
+    for track_id in list(history):
+        last_frame = history[track_id][-1][0]
+
+        if frame_index - last_frame >= max_age_frames:
+            del history[track_id]
+
+    # Update active tracks
+    for observation in observations:
+        track_id = observation["track_id"]
+
+        if track_id is None:
+            continue
+
+        x1, y1, x2, y2 = observation["bbox_xyxy"]
+
+        center_x = (x1 + x2) / 2
+        center_y = (y1 + y2) / 2
+
+        if track_id not in history:
+            history[track_id] = []
+
+        history[track_id].append(
+            (frame_index, center_x, center_y)
+        )
+
+        history[track_id] = history[track_id][-max_points:]
+
+    return history
