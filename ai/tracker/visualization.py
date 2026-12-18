@@ -117,3 +117,88 @@ def draw_observations(frame_bgr, observations):
         occupied.append((x, y, x + w, y + h))
 
     return frame_copy
+
+def draw_track_history(frame_bgr, history, current_observations):
+
+    active_ids = {
+        observation["track_id"]
+        for observation in current_observations
+        if observation["track_id"] is not None
+    }
+
+    for track_id in active_ids:
+        points = list(history.get(track_id, []))
+
+        if len(points) < 2:
+            continue
+
+        color = get_track_color(track_id)
+
+        for previous, current in zip(points, points[1:]):
+            previous_index, previous_x, previous_y = previous
+            current_index, current_x, current_y = current
+
+            if current_index != previous_index + 1:
+                continue
+
+            start = (round(previous_x), round(previous_y))
+            end = (round(current_x), round(current_y))
+
+            cv2.line(
+                frame_bgr,
+                start,
+                end,
+                color,
+                thickness=2,
+                lineType=cv2.LINE_AA,
+            )
+
+    return frame_bgr
+
+def draw_frame_status(frame_bgr, packet, stats):
+
+    height, width = frame_bgr.shape[:2]
+    font_size = max(13, min(28, round(height / 36)))
+
+    frame_index = packet["frame_index"]
+    timestamp = packet["timestamp_s"]
+    tracked_count = packet["tracked_count"]
+
+    source_fps = stats["source_fps"]
+    processing_fps = stats.get("processing_fps")
+
+    lines = [
+        f"Frame: {frame_index}",
+        f"Time: {timestamp:.2f} s",
+        f"Tracked: {tracked_count}",
+        f"Source FPS: {source_fps:.1f}",
+    ]
+
+    if processing_fps is not None:
+        lines.append(f"Processing FPS: {processing_fps:.1f}")
+
+    color = (244, 212, 66)
+
+    x = 12
+    y = 12
+
+    for text in lines:
+        tile = _label_tile(text, color, font_size)
+        tile_height, tile_width = tile.shape[:2]
+
+        if y + tile_height > height:
+            break
+
+        visible_width = min(tile_width, width - x)
+
+        if visible_width <= 0:
+            break
+
+        frame_bgr[
+            y : y + tile_height,
+            x : x + visible_width
+        ] = tile[:, :visible_width]
+
+        y += tile_height + 3
+
+    return frame_bgr
