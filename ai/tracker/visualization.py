@@ -118,6 +118,7 @@ def draw_observations(frame_bgr, observations):
 
     return frame_copy
 
+
 def draw_track_history(frame_bgr, history, current_observations):
 
     active_ids = {
@@ -154,6 +155,7 @@ def draw_track_history(frame_bgr, history, current_observations):
             )
 
     return frame_bgr
+
 
 def draw_frame_status(frame_bgr, packet, stats):
 
@@ -194,10 +196,7 @@ def draw_frame_status(frame_bgr, packet, stats):
         if visible_width <= 0:
             break
 
-        frame_bgr[
-            y : y + tile_height,
-            x : x + visible_width
-        ] = tile[:, :visible_width]
+        frame_bgr[y : y + tile_height, x : x + visible_width] = tile[:, :visible_width]
 
         y += tile_height + 3
 

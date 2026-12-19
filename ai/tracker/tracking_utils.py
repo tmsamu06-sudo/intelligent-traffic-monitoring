@@ -2,7 +2,7 @@ from pathlib import Path
 import math
 import cv2
 import warnings
-
+from datetime import datetime
 import yaml
 
 
@@ -214,7 +214,6 @@ def normalize_result(result, class_names, frame_shape):
         confidence = confidences[i]
         track_id = track_ids[i]
 
-        # Validate bounding box
         if len(bbox) != 4:
             raise ValueError("Invalid bounding box format")
 
@@ -226,7 +225,6 @@ def normalize_result(result, class_names, frame_shape):
         if x2 <= x1 or y2 <= y1:
             raise ValueError("Invalid bounding box dimensions")
 
-        # Validate class ID
         if not math.isfinite(class_id) or class_id % 1 != 0:
             raise ValueError("Invalid class ID")
 
@@ -235,14 +233,12 @@ def normalize_result(result, class_names, frame_shape):
         if class_id < 0 or class_id >= len(class_names):
             raise ValueError(f"Unknown class ID: {class_id}")
 
-        # Validate confidence
         if not math.isfinite(confidence):
             raise ValueError("Invalid confidence")
 
         if not 0 <= confidence <= 1:
             raise ValueError("Confidence outside valid range")
 
-        # Validate track ID
         if track_id is not None:
             if not math.isfinite(track_id) or track_id % 1 != 0 or track_id <= 0:
                 raise ValueError("Invalid track ID")
@@ -273,14 +269,12 @@ def update_track_history(
     if max_points <= 0 or max_age_frames <= 0:
         raise ValueError("Invalid history limits")
 
-    # Remove inactive tracks
     for track_id in list(history):
         last_frame = history[track_id][-1][0]
 
         if frame_index - last_frame >= max_age_frames:
             del history[track_id]
 
-    # Update active tracks
     for observation in observations:
         track_id = observation["track_id"]
 
@@ -302,7 +296,6 @@ def update_track_history(
     return history
 
 
-# Paths are relative to the repository, regardless of where the app starts.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SETTINGS = {
     "weights_path": "ai/model/runs/detect/yolo11_detector/weights/best.pt",
@@ -383,3 +376,31 @@ def validate_settings(settings, project_root=PROJECT_ROOT):
     if type(tracker.get("fuse_score")) is not bool:
         raise ValueError("fuse_score must be a boolean")
     return config
+
+
+def create_run_directory(output_dir, source_id):
+    output_dir = Path(output_dir)
+
+    if not isinstance(source_id, str) or not source_id.strip():
+        raise ValueError("source_id must be a non-empty string")
+    if source_id.strip() in (".", "..") or "/" in source_id or "\\" in source_id:
+        raise ValueError("source_id must be a single filename component")
+
+    now = datetime.now()
+    ts = now.strftime("%Y%m%d_%H%M%S")
+
+    dir_name = f"{source_id}_{ts}"
+
+    counter = 0
+    while True:
+        current_name = dir_name
+        if counter > 0:
+            current_name += f"_{counter}"
+
+        run_dir = output_dir / current_name
+
+        try:
+            run_dir.mkdir(parents=True, exist_ok=False)
+            return run_dir
+        except FileExistsError:
+            counter += 1
