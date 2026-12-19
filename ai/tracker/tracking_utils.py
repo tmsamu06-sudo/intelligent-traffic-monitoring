@@ -414,17 +414,15 @@ def create_run_directory(output_dir, source_id):
             counter += 1
 
 
-def calculate_file_hash(file_path):
-    file_path = Path(file_path)
-    if not file_path.exists():
-        raise FileNotFoundError(file_path)
-    if file_path.is_dir():
-        raise IsADirectoryError(file_path)
-    if not file_path.is_file():
-        raise ValueError(f"Expected a regular file: {file_path}")
+def calculate_file_hash(path):
 
-    with file_path.open("rb") as file:
-        return hashlib.file_digest(file, "sha256").hexdigest()
+    digest = hashlib.sha256()
+
+    with open(path, "rb") as file:
+        for chunk in iter(lambda: file.read(1024 * 1024), b""):
+            digest.update(chunk)
+
+    return digest.hexdigest()
 
 
 def get_environment_info():
