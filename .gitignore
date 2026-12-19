@@ -1,2 +1,12 @@
 ai/dataset
 ai/model/runs
+# Generated tracking outputs
+outputs/
+
+# Local test videos
+ai/videos/input/
+ai/videos/processed/
+
+# Python cache
+__pycache__/
+*.pyc
