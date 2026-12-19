@@ -4,7 +4,6 @@ import warnings
 from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path
-from uuid import uuid4
 
 import cv2
 import yaml
@@ -434,7 +433,11 @@ FRAMES_HEADER = [
 ]
 
 
-def open_output_bundle(output_dir, source):
+def open_output_bundle(run_dir, source):
+    """Open exports in a directory already allocated by create_run_directory."""
+    run_dir = Path(run_dir)
+    if not run_dir.is_dir():
+        raise NotADirectoryError(run_dir)
 
     source_id = source["source_id"]
     width = source["width"]
@@ -456,15 +459,13 @@ def open_output_bundle(output_dir, source):
     if not math.isfinite(fps) or fps <= 0:
         raise ValueError("Invalid source FPS")
 
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    run_id = f"run_{timestamp}_{uuid4().hex[:8]}"
-
-    run_dir = Path(output_dir) / run_id / source_id
-    run_dir.mkdir(parents=True, exist_ok=False)
-
     video_path = run_dir / "annotated.mp4"
     tracks_path = run_dir / "tracks.csv"
     frames_path = run_dir / "frames.csv"
+
+    for path in (video_path, tracks_path, frames_path):
+        if path.exists() or path.is_symlink():
+            raise FileExistsError(path)
 
     with ExitStack() as resources:
         video_writer = cv2.VideoWriter(
@@ -497,7 +498,7 @@ def open_output_bundle(output_dir, source):
         frames_file.flush()
 
         return {
-            "run_id": run_id,
+            "run_id": run_dir.name,
             "run_dir": run_dir,
             "source_id": source_id,
             "width": width,
@@ -516,6 +517,7 @@ def open_output_bundle(output_dir, source):
             "closed": False,
             "resources": resources.pop_all(),
         }
+
 
 def append_frame_outputs(bundle, packet, annotated_frame):
 
@@ -569,19 +571,21 @@ def append_frame_outputs(bundle, packet, annotated_frame):
 
         x1, y1, x2, y2 = observation["bbox_xyxy"]
 
-        track_rows.append([
-            packet["source_id"],
-            frame_index,
-            source_frame_index,
-            timestamp_s,
-            track_id,
-            observation["class_id"],
-            observation["confidence"],
-            x1,
-            y1,
-            x2,
-            y2,
-        ])
+        track_rows.append(
+            [
+                packet["source_id"],
+                frame_index,
+                source_frame_index,
+                timestamp_s,
+                track_id,
+                observation["class_id"],
+                observation["confidence"],
+                x1,
+                y1,
+                x2,
+                y2,
+            ]
+        )
 
     if len(track_rows) != packet["tracked_count"]:
         raise ValueError("Tracked count mismatch")
@@ -590,14 +594,16 @@ def append_frame_outputs(bundle, packet, annotated_frame):
 
     bundle["tracks_writer"].writerows(track_rows)
 
-    bundle["frames_writer"].writerow([
-        packet["source_id"],
-        frame_index,
-        source_frame_index,
-        timestamp_s,
-        packet["tracked_count"],
-        processing_ms,
-    ])
+    bundle["frames_writer"].writerow(
+        [
+            packet["source_id"],
+            frame_index,
+            source_frame_index,
+            timestamp_s,
+            packet["tracked_count"],
+            processing_ms,
+        ]
+    )
 
     bundle["tracks_file"].flush()
     bundle["frames_file"].flush()
@@ -605,8 +611,8 @@ def append_frame_outputs(bundle, packet, annotated_frame):
     bundle["frames_written"] += 1
     bundle["tracks_written"] += len(track_rows)
 
-def close_output_bundle(bundle):
 
+def close_output_bundle(bundle):
     if bundle["closed"]:
         return
 
