@@ -1,8 +1,18 @@
 ai/dataset
 ai/model/runs
-__pycache__
 .vscode
 .dist
 .github
 yolo11n.pt
 .DS_Store
+
+# Generated tracking outputs
+outputs/
+
+# Local test videos
+ai/videos/input/
+ai/videos/processed/
+
+# Python cache
+__pycache__/
+*.pyc

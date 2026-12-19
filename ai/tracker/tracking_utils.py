@@ -1,8 +1,12 @@
-from pathlib import Path
+import csv
 import math
-import cv2
 import warnings
+from contextlib import ExitStack
 from datetime import datetime
+from pathlib import Path
+from uuid import uuid4
+
+import cv2
 import yaml
 
 
@@ -404,3 +408,209 @@ def create_run_directory(output_dir, source_id):
             return run_dir
         except FileExistsError:
             counter += 1
+
+
+TRACKS_HEADER = [
+    "source_id",
+    "frame_index",
+    "source_frame_index",
+    "timestamp_s",
+    "track_id",
+    "class_id",
+    "confidence",
+    "x1",
+    "y1",
+    "x2",
+    "y2",
+]
+
+FRAMES_HEADER = [
+    "source_id",
+    "frame_index",
+    "source_frame_index",
+    "timestamp_s",
+    "tracked_count",
+    "processing_ms",
+]
+
+
+def open_output_bundle(output_dir, source):
+
+    source_id = source["source_id"]
+    width = source["width"]
+    height = source["height"]
+    fps = source["fps"]
+
+    if not source_id or Path(source_id).name != source_id:
+        raise ValueError("Invalid source ID")
+
+    if source_id in (".", ".."):
+        raise ValueError("Invalid source ID")
+
+    if width <= 0 or height <= 0:
+        raise ValueError("Invalid source resolution")
+
+    if width % 2 or height % 2:
+        raise ValueError("MP4 export requires even dimensions")
+
+    if not math.isfinite(fps) or fps <= 0:
+        raise ValueError("Invalid source FPS")
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    run_id = f"run_{timestamp}_{uuid4().hex[:8]}"
+
+    run_dir = Path(output_dir) / run_id / source_id
+    run_dir.mkdir(parents=True, exist_ok=False)
+
+    video_path = run_dir / "annotated.mp4"
+    tracks_path = run_dir / "tracks.csv"
+    frames_path = run_dir / "frames.csv"
+
+    with ExitStack() as resources:
+        video_writer = cv2.VideoWriter(
+            str(video_path),
+            cv2.VideoWriter_fourcc(*"mp4v"),
+            fps,
+            (width, height),
+        )
+
+        resources.callback(video_writer.release)
+
+        if not video_writer.isOpened():
+            raise RuntimeError(f"Cannot open video writer: {video_path}")
+
+        tracks_file = resources.enter_context(
+            tracks_path.open("w", newline="", encoding="utf-8")
+        )
+
+        frames_file = resources.enter_context(
+            frames_path.open("w", newline="", encoding="utf-8")
+        )
+
+        tracks_writer = csv.writer(tracks_file)
+        frames_writer = csv.writer(frames_file)
+
+        tracks_writer.writerow(TRACKS_HEADER)
+        frames_writer.writerow(FRAMES_HEADER)
+
+        tracks_file.flush()
+        frames_file.flush()
+
+        return {
+            "run_id": run_id,
+            "run_dir": run_dir,
+            "source_id": source_id,
+            "width": width,
+            "height": height,
+            "fps": fps,
+            "video_path": video_path,
+            "tracks_path": tracks_path,
+            "frames_path": frames_path,
+            "video_writer": video_writer,
+            "tracks_file": tracks_file,
+            "frames_file": frames_file,
+            "tracks_writer": tracks_writer,
+            "frames_writer": frames_writer,
+            "frames_written": 0,
+            "tracks_written": 0,
+            "closed": False,
+            "resources": resources.pop_all(),
+        }
+
+def append_frame_outputs(bundle, packet, annotated_frame):
+
+    if bundle["closed"]:
+        raise RuntimeError("Output bundle is closed")
+
+    if packet["source_id"] != bundle["source_id"]:
+        raise ValueError("Source ID mismatch")
+
+    frame_index = packet["frame_index"]
+
+    if frame_index != bundle["frames_written"] + 1:
+        raise ValueError("Unexpected frame index")
+
+    expected_shape = (
+        bundle["height"],
+        bundle["width"],
+        3,
+    )
+
+    if annotated_frame.shape != expected_shape:
+        raise ValueError("Annotated frame resolution mismatch")
+
+    if annotated_frame.dtype.name != "uint8":
+        raise ValueError("Annotated frame must use uint8")
+
+    source_frame_index = packet.get("source_frame_index")
+    timestamp_s = packet["timestamp_s"]
+    processing_ms = packet.get("processing_ms")
+
+    if processing_ms is not None:
+        if not math.isfinite(processing_ms) or processing_ms < 0:
+            raise ValueError("Invalid processing time")
+
+    track_rows = []
+    seen_ids = set()
+
+    for observation in packet["observations"]:
+        track_id = observation["track_id"]
+
+        if track_id is None:
+            continue
+
+        if type(track_id) is not int or track_id <= 0:
+            raise ValueError("Invalid track ID")
+
+        if track_id in seen_ids:
+            raise ValueError("Duplicate track ID in frame")
+
+        seen_ids.add(track_id)
+
+        x1, y1, x2, y2 = observation["bbox_xyxy"]
+
+        track_rows.append([
+            packet["source_id"],
+            frame_index,
+            source_frame_index,
+            timestamp_s,
+            track_id,
+            observation["class_id"],
+            observation["confidence"],
+            x1,
+            y1,
+            x2,
+            y2,
+        ])
+
+    if len(track_rows) != packet["tracked_count"]:
+        raise ValueError("Tracked count mismatch")
+
+    bundle["video_writer"].write(annotated_frame)
+
+    bundle["tracks_writer"].writerows(track_rows)
+
+    bundle["frames_writer"].writerow([
+        packet["source_id"],
+        frame_index,
+        source_frame_index,
+        timestamp_s,
+        packet["tracked_count"],
+        processing_ms,
+    ])
+
+    bundle["tracks_file"].flush()
+    bundle["frames_file"].flush()
+
+    bundle["frames_written"] += 1
+    bundle["tracks_written"] += len(track_rows)
+
+def close_output_bundle(bundle):
+
+    if bundle["closed"]:
+        return
+
+    try:
+        bundle["resources"].close()
+    finally:
+        bundle["closed"] = True
