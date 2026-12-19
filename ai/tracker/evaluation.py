@@ -21,7 +21,7 @@ def summarize_tracking_run(output_dir):
 
     frame_count = 0
     empty_frames = 0
-    total_tracked = 0
+    expected_counts = []
     max_tracked = 0
     processing_times = []
     source_id = None
@@ -49,7 +49,7 @@ def summarize_tracking_run(output_dir):
             if tracked_count < 0:
                 raise ValueError("Negative tracked count")
 
-            total_tracked += tracked_count
+            expected_counts.append(tracked_count)
             max_tracked = max(max_tracked, tracked_count)
 
             if tracked_count == 0:
@@ -65,6 +65,7 @@ def summarize_tracking_run(output_dir):
 
     track_count = 0
     track_ids = set()
+    frame_ids = {}
 
     with tracks_path.open(encoding="utf-8", newline="") as file:
         reader = csv.DictReader(file)
@@ -85,11 +86,16 @@ def summarize_tracking_run(output_dir):
             if not 1 <= frame_index <= frame_count:
                 raise ValueError("Track frame index out of range")
 
+            ids = frame_ids.setdefault(frame_index, set())
+            if track_id in ids:
+                raise ValueError(f"Duplicate track ID in frame {frame_index}")
+            ids.add(track_id)
             track_ids.add(track_id)
             track_count += 1
 
-    if track_count != total_tracked:
-        raise ValueError("Track observation count mismatch")
+    for index, expected in enumerate(expected_counts, start=1):
+        if len(frame_ids.get(index, ())) != expected:
+            raise ValueError(f"Track observation count mismatch in frame {index}")
 
     if frame_count:
         empty_ratio = empty_frames / frame_count
@@ -108,6 +114,7 @@ def summarize_tracking_run(output_dir):
     status = "unknown"
     partial = None
 
+    timing_scope = None
     if metadata_path.is_file():
         with metadata_path.open(encoding="utf-8") as file:
             metadata = json.load(file)
@@ -115,8 +122,17 @@ def summarize_tracking_run(output_dir):
         status = metadata.get("status", "unknown")
         partial = metadata.get("partial")
 
+        metadata_id = metadata.get("source", {}).get("source_id", metadata.get("source_id"))
         if source_id is None:
-            source_id = metadata.get("source_id")
+            source_id = metadata_id
+        elif metadata_id is not None and metadata_id != source_id:
+            raise ValueError("Metadata source ID mismatch")
+
+        execution = metadata.get("execution", {})
+        timing_scope = execution.get("timing_scope")
+        if status == "completed":
+            if partial is True or execution.get("processed_frames", frame_count) != frame_count:
+                raise ValueError("Completed run does not match the export")
 
     summary = {
         "source_id": source_id,
@@ -133,10 +149,7 @@ def summarize_tracking_run(output_dir):
         "timed_frames": len(processing_times),
         "average_processing_ms": average_ms,
         "total_processing_ms": total_ms,
-        "timing_scope": (
-            "Per-frame reading, tracking and visualization. "
-            "Excludes output writing in the current test runner."
-        ),
+        "timing_scope": timing_scope,
     }
 
     with summary_path.open("w", encoding="utf-8") as file:
