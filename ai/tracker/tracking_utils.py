@@ -4,7 +4,6 @@ import warnings
 from contextlib import ExitStack
 from datetime import datetime
 from pathlib import Path
-from uuid import uuid4
 
 import cv2
 import yaml
@@ -218,7 +217,6 @@ def normalize_result(result, class_names, frame_shape):
         confidence = confidences[i]
         track_id = track_ids[i]
 
-        # Validate bounding box
         if len(bbox) != 4:
             raise ValueError("Invalid bounding box format")
 
@@ -230,7 +228,6 @@ def normalize_result(result, class_names, frame_shape):
         if x2 <= x1 or y2 <= y1:
             raise ValueError("Invalid bounding box dimensions")
 
-        # Validate class ID
         if not math.isfinite(class_id) or class_id % 1 != 0:
             raise ValueError("Invalid class ID")
 
@@ -239,14 +236,12 @@ def normalize_result(result, class_names, frame_shape):
         if class_id < 0 or class_id >= len(class_names):
             raise ValueError(f"Unknown class ID: {class_id}")
 
-        # Validate confidence
         if not math.isfinite(confidence):
             raise ValueError("Invalid confidence")
 
         if not 0 <= confidence <= 1:
             raise ValueError("Confidence outside valid range")
 
-        # Validate track ID
         if track_id is not None:
             if not math.isfinite(track_id) or track_id % 1 != 0 or track_id <= 0:
                 raise ValueError("Invalid track ID")
@@ -277,14 +272,12 @@ def update_track_history(
     if max_points <= 0 or max_age_frames <= 0:
         raise ValueError("Invalid history limits")
 
-    # Remove inactive tracks
     for track_id in list(history):
         last_frame = history[track_id][-1][0]
 
         if frame_index - last_frame >= max_age_frames:
             del history[track_id]
 
-    # Update active tracks
     for observation in observations:
         track_id = observation["track_id"]
 
@@ -306,7 +299,6 @@ def update_track_history(
     return history
 
 
-# Paths are relative to the repository, regardless of where the app starts.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SETTINGS = {
     "weights_path": "ai/model/runs/detect/yolo11_detector/weights/best.pt",
@@ -388,6 +380,35 @@ def validate_settings(settings, project_root=PROJECT_ROOT):
         raise ValueError("fuse_score must be a boolean")
     return config
 
+
+def create_run_directory(output_dir, source_id):
+    output_dir = Path(output_dir)
+
+    if not isinstance(source_id, str) or not source_id.strip():
+        raise ValueError("source_id must be a non-empty string")
+    if source_id.strip() in (".", "..") or "/" in source_id or "\\" in source_id:
+        raise ValueError("source_id must be a single filename component")
+
+    now = datetime.now()
+    ts = now.strftime("%Y%m%d_%H%M%S")
+
+    dir_name = f"{source_id}_{ts}"
+
+    counter = 0
+    while True:
+        current_name = dir_name
+        if counter > 0:
+            current_name += f"_{counter}"
+
+        run_dir = output_dir / current_name
+
+        try:
+            run_dir.mkdir(parents=True, exist_ok=False)
+            return run_dir
+        except FileExistsError:
+            counter += 1
+
+
 TRACKS_HEADER = [
     "source_id",
     "frame_index",
@@ -412,7 +433,11 @@ FRAMES_HEADER = [
 ]
 
 
-def open_output_bundle(output_dir, source):
+def open_output_bundle(run_dir, source):
+    """Open exports in a directory already allocated by create_run_directory."""
+    run_dir = Path(run_dir)
+    if not run_dir.is_dir():
+        raise NotADirectoryError(run_dir)
 
     source_id = source["source_id"]
     width = source["width"]
@@ -434,15 +459,13 @@ def open_output_bundle(output_dir, source):
     if not math.isfinite(fps) or fps <= 0:
         raise ValueError("Invalid source FPS")
 
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    run_id = f"run_{timestamp}_{uuid4().hex[:8]}"
-
-    run_dir = Path(output_dir) / run_id / source_id
-    run_dir.mkdir(parents=True, exist_ok=False)
-
     video_path = run_dir / "annotated.mp4"
     tracks_path = run_dir / "tracks.csv"
     frames_path = run_dir / "frames.csv"
+
+    for path in (video_path, tracks_path, frames_path):
+        if path.exists() or path.is_symlink():
+            raise FileExistsError(path)
 
     with ExitStack() as resources:
         video_writer = cv2.VideoWriter(
@@ -475,7 +498,7 @@ def open_output_bundle(output_dir, source):
         frames_file.flush()
 
         return {
-            "run_id": run_id,
+            "run_id": run_dir.name,
             "run_dir": run_dir,
             "source_id": source_id,
             "width": width,
@@ -494,6 +517,7 @@ def open_output_bundle(output_dir, source):
             "closed": False,
             "resources": resources.pop_all(),
         }
+
 
 def append_frame_outputs(bundle, packet, annotated_frame):
 
@@ -547,19 +571,21 @@ def append_frame_outputs(bundle, packet, annotated_frame):
 
         x1, y1, x2, y2 = observation["bbox_xyxy"]
 
-        track_rows.append([
-            packet["source_id"],
-            frame_index,
-            source_frame_index,
-            timestamp_s,
-            track_id,
-            observation["class_id"],
-            observation["confidence"],
-            x1,
-            y1,
-            x2,
-            y2,
-        ])
+        track_rows.append(
+            [
+                packet["source_id"],
+                frame_index,
+                source_frame_index,
+                timestamp_s,
+                track_id,
+                observation["class_id"],
+                observation["confidence"],
+                x1,
+                y1,
+                x2,
+                y2,
+            ]
+        )
 
     if len(track_rows) != packet["tracked_count"]:
         raise ValueError("Tracked count mismatch")
@@ -568,14 +594,16 @@ def append_frame_outputs(bundle, packet, annotated_frame):
 
     bundle["tracks_writer"].writerows(track_rows)
 
-    bundle["frames_writer"].writerow([
-        packet["source_id"],
-        frame_index,
-        source_frame_index,
-        timestamp_s,
-        packet["tracked_count"],
-        processing_ms,
-    ])
+    bundle["frames_writer"].writerow(
+        [
+            packet["source_id"],
+            frame_index,
+            source_frame_index,
+            timestamp_s,
+            packet["tracked_count"],
+            processing_ms,
+        ]
+    )
 
     bundle["tracks_file"].flush()
     bundle["frames_file"].flush()
@@ -583,8 +611,8 @@ def append_frame_outputs(bundle, packet, annotated_frame):
     bundle["frames_written"] += 1
     bundle["tracks_written"] += len(track_rows)
 
-def close_output_bundle(bundle):
 
+def close_output_bundle(bundle):
     if bundle["closed"]:
         return
 

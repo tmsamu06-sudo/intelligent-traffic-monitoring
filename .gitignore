@@ -1,5 +1,11 @@
 ai/dataset
 ai/model/runs
+.vscode
+.dist
+.github
+yolo11n.pt
+.DS_Store
+
 # Generated tracking outputs
 outputs/
 
