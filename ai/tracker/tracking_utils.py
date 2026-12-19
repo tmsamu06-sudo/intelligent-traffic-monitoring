@@ -1,11 +1,17 @@
 import csv
+import hashlib
+import json
 import math
+import platform
 import warnings
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from datetime import datetime
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 import cv2
+import torch
+import ultralytics
 import yaml
 
 
@@ -314,7 +320,6 @@ DEFAULT_SETTINGS = {
 
 
 def resolve_project_paths(project_root, settings):
-    """Return a copy with absolute paths. Leave directory creation to the writer."""
     root = Path(project_root).expanduser().resolve()
     resolved = settings.copy()
     for key in ("weights_path", "tracker_config_path", "output_dir"):
@@ -409,6 +414,161 @@ def create_run_directory(output_dir, source_id):
             counter += 1
 
 
+def calculate_file_hash(file_path):
+    file_path = Path(file_path)
+    if not file_path.exists():
+        raise FileNotFoundError(file_path)
+    if file_path.is_dir():
+        raise IsADirectoryError(file_path)
+    if not file_path.is_file():
+        raise ValueError(f"Expected a regular file: {file_path}")
+
+    with file_path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def get_environment_info():
+    cuda_available = torch.cuda.is_available()
+    gpu_count = torch.cuda.device_count() if cuda_available else 0
+
+    return {
+        "python": platform.python_version(),
+        "os": platform.system(),
+        "architecture": platform.machine(),
+        "torch": str(torch.__version__),
+        "ultralytics": ultralytics.__version__,
+        "opencv": cv2.__version__,
+        "cuda_available": cuda_available,
+        "cuda_version": torch.version.cuda,
+        "gpu_count": gpu_count,
+        "gpu_names": [torch.cuda.get_device_name(i) for i in range(gpu_count)],
+        "mps_available": torch.backends.mps.is_available(),
+    }
+
+
+def build_run_metadata(run_dir, source, settings, *, show=False, max_frames=None):
+    started_at = datetime.now().astimezone().isoformat()
+    source_keys = ("source_id", "kind", "width", "height", "fps", "total_frames")
+    source_info = {key: source[key] for key in source_keys}
+    source_info["path"] = str(source["path"])
+
+    config = settings.copy()
+    weights = Path(config.pop("weights_path"))
+    tracker = Path(config.pop("tracker_config_path"))
+    config["output_dir"] = str(config["output_dir"])
+
+    return {
+        "run_id": Path(run_dir).name,
+        "status": "running",
+        "partial": True,
+        "source": source_info,
+        "model": {
+            "weights_path": str(weights),
+            "sha256": calculate_file_hash(weights),
+        },
+        "tracker": {
+            "name": "ByteTrack",
+            "config_path": str(tracker),
+            "sha256": calculate_file_hash(tracker),
+            "parameters": yaml.safe_load(tracker.read_text(encoding="utf-8")),
+        },
+        "settings": config,
+        "options": {"show": show, "max_frames": max_frames},
+        "environment": get_environment_info(),
+        "execution": {
+            "started_at": started_at,
+            "finished_at": None,
+            "elapsed_seconds": None,
+            "processed_frames": 0,
+        },
+        "error": None,
+    }
+
+
+def finalize_run_metadata(
+    metadata, *, status, processed_frames, elapsed_seconds, error=None
+):
+    if not isinstance(metadata, dict):
+        raise TypeError("metadata must be a dictionary")
+    if status not in ("completed", "stopped", "failed"):
+        raise ValueError("Invalid final run status")
+    if metadata.get("status") != "running":
+        raise RuntimeError("Run must be in the running state to finalize")
+
+    source = metadata.get("source")
+    execution = metadata.get("execution")
+    if not isinstance(source, dict) or source.get("kind") not in (
+        "image_sequence",
+        "video",
+    ):
+        raise ValueError("Invalid source metadata")
+    if not isinstance(execution, dict) or not execution.get("started_at"):
+        raise ValueError("Invalid execution metadata")
+
+    if type(processed_frames) is not int or processed_frames < 0:
+        raise ValueError("processed_frames must be a non-negative integer")
+    if source["kind"] == "image_sequence":
+        total = source.get("total_frames")
+        if type(total) is not int or total < 0 or processed_frames > total:
+            raise ValueError("Invalid image sequence frame count")
+        if status == "completed" and processed_frames != total:
+            raise ValueError("Cannot complete a partial image sequence")
+    if status == "completed" and processed_frames == 0:
+        raise ValueError("Cannot complete an empty run")
+
+    if (
+        type(elapsed_seconds) not in (int, float)
+        or not math.isfinite(elapsed_seconds)
+        or elapsed_seconds < 0
+    ):
+        raise ValueError("elapsed_seconds must be a finite non-negative number")
+    if status == "failed":
+        if not isinstance(error, str) or not error.strip():
+            raise ValueError("A failed run requires an error message")
+    elif error is not None:
+        raise ValueError("Only failed runs may have an error message")
+
+    execution.update(
+        finished_at=datetime.now().astimezone().isoformat(),
+        elapsed_seconds=float(elapsed_seconds),
+        processed_frames=processed_frames,
+    )
+    metadata.update(status=status, partial=status != "completed", error=error)
+    return metadata
+
+
+def write_run_metadata(run_dir, metadata):
+    run_dir = Path(run_dir)
+    if not run_dir.is_dir():
+        raise NotADirectoryError(run_dir)
+    if not isinstance(metadata, dict):
+        raise TypeError("metadata must be a dictionary")
+
+    metadata_path = run_dir / "run_metadata.json"
+    temp_path = None
+    try:
+        with NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=run_dir,
+            prefix=".run_metadata_",
+            suffix=".tmp",
+            delete=False,
+        ) as file:
+            temp_path = Path(file.name)
+            json.dump(metadata, file, indent=4, ensure_ascii=False, allow_nan=False)
+            file.write("\n")
+
+        temp_path.replace(metadata_path)
+    except BaseException:
+        if temp_path is not None:
+            with suppress(OSError):
+                temp_path.unlink()
+        raise
+
+    return metadata_path
+
+
 TRACKS_HEADER = [
     "source_id",
     "frame_index",
@@ -434,7 +594,6 @@ FRAMES_HEADER = [
 
 
 def open_output_bundle(run_dir, source):
-    """Open exports in a directory already allocated by create_run_directory."""
     run_dir = Path(run_dir)
     if not run_dir.is_dir():
         raise NotADirectoryError(run_dir)

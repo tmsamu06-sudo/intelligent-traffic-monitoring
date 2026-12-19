@@ -5,6 +5,7 @@ ai/model/runs
 .github
 yolo11n.pt
 .DS_Store
+pytest.ini
 
 # Generated tracking outputs
 outputs/
