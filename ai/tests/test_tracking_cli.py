@@ -19,21 +19,32 @@ def cli(tmp_path, monkeypatch):
     model.track.return_value = [Mock(boxes=None)]
     monkeypatch.setattr(tracker, "YOLO", Mock(return_value=model))
     args = [
-        "--source", str(path), "--weights", str(weights), "--fps", "25",
-        "--device", "cpu", "--output", str(tmp_path / "out"),
+        "--source",
+        str(path),
+        "--weights",
+        str(weights),
+        "--fps",
+        "25",
+        "--device",
+        "cpu",
+        "--output",
+        str(tmp_path / "out"),
     ]
     return args, model
 
 
-@pytest.mark.parametrize("mode,code,status,count", [
-    ("normal", 0, "completed", 2),
-    ("limit", 0, "stopped", 1),
-    ("exact", 0, "completed", 2),
-    ("preview", 0, "stopped", 1),
-    ("interrupt", 130, "stopped", 0),
-    ("inference", 1, "failed", 0),
-    ("load", 1, "failed", 0),
-])
+@pytest.mark.parametrize(
+    "mode,code,status,count",
+    [
+        ("normal", 0, "completed", 2),
+        ("limit", 0, "stopped", 1),
+        ("exact", 0, "completed", 2),
+        ("preview", 0, "stopped", 1),
+        ("interrupt", 130, "stopped", 0),
+        ("inference", 1, "failed", 0),
+        ("load", 1, "failed", 0),
+    ],
+)
 def test_tracking_cli(cli, tmp_path, monkeypatch, mode, code, status, count):
     args, model = cli
     if mode in ("limit", "exact"):
@@ -51,7 +62,7 @@ def test_tracking_cli(cli, tmp_path, monkeypatch, mode, code, status, count):
         tracker.YOLO.side_effect = RuntimeError("load failed")
 
     assert tracker.main(args) == code
-    run, = (tmp_path / "out").iterdir()
+    (run,) = (tmp_path / "out").iterdir()
     metadata = json.loads((run / "run_metadata.json").read_text())
     assert metadata["status"] == status
     assert metadata["partial"] == (status != "completed")

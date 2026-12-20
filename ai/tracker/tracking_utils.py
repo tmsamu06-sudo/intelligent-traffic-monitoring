@@ -414,7 +414,25 @@ def create_run_directory(output_dir, source_id):
             counter += 1
 
 
+def get_output_paths(run_dir):
+    run_dir = Path(run_dir)
+    return {
+        "frames_path": run_dir / "frames.csv",
+        "tracks_path": run_dir / "tracks.csv",
+        "metadata_path": run_dir / "run_metadata.json",
+        "summary_path": run_dir / "summary.json",
+        "video_path": run_dir / "annotated.mp4",
+    }
+
+
 def calculate_file_hash(path):
+    path = Path(path)
+    if not path.exists():
+        raise FileNotFoundError(path)
+    if path.is_dir():
+        raise IsADirectoryError(path)
+    if not path.is_file():
+        raise ValueError(f"Expected a regular file: {path}")
 
     digest = hashlib.sha256()
 
@@ -542,7 +560,7 @@ def write_run_metadata(run_dir, metadata):
     if not isinstance(metadata, dict):
         raise TypeError("metadata must be a dictionary")
 
-    metadata_path = run_dir / "run_metadata.json"
+    metadata_path = get_output_paths(run_dir)["metadata_path"]
     temp_path = None
     try:
         with NamedTemporaryFile(
@@ -616,9 +634,10 @@ def open_output_bundle(run_dir, source):
     if not math.isfinite(fps) or fps <= 0:
         raise ValueError("Invalid source FPS")
 
-    video_path = run_dir / "annotated.mp4"
-    tracks_path = run_dir / "tracks.csv"
-    frames_path = run_dir / "frames.csv"
+    paths = get_output_paths(run_dir)
+    video_path = paths["video_path"]
+    tracks_path = paths["tracks_path"]
+    frames_path = paths["frames_path"]
 
     for path in (video_path, tracks_path, frames_path):
         if path.exists() or path.is_symlink():
