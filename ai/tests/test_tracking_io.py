@@ -332,7 +332,9 @@ def test_initial_run_metadata(tmp_path):
     assert meta["tracker"]["parameters"]["tracker_type"] == "bytetrack"
     assert meta["options"] == {"show": True, "max_frames": 1}
     assert meta["execution"]["processed_frames"] == 0
-    assert datetime.fromisoformat(meta["execution"]["started_at"]).utcoffset() is not None
+    assert (
+        datetime.fromisoformat(meta["execution"]["started_at"]).utcoffset() is not None
+    )
     assert meta["environment"]["python"]
     assert meta["error"] is None
     path = write_run_metadata(run_dir, meta)
@@ -346,16 +348,19 @@ def test_initial_run_metadata(tmp_path):
     assert summary["status"] == "running"
 
 
-@pytest.mark.parametrize("counts, ids, error", [
-    ([1, 1], [1, 2], "count mismatch"),
-    ([2, 0], [1, 1], "Duplicate track ID"),
-])
+@pytest.mark.parametrize(
+    "counts, ids, error",
+    [
+        ([1, 1], [1, 2], "count mismatch"),
+        ([2, 0], [1, 1], "Duplicate track ID"),
+    ],
+)
 def test_invalid_frame_tracks(tmp_path, counts, ids, error):
     with (tmp_path / "frames.csv").open("w", newline="") as file:
         writer = csv.writer(file)
         writer.writerow(FRAMES_HEADER)
         for i, count in enumerate(counts, 1):
-            writer.writerow(["demo", i, i, (i-1)/25, count, 10])
+            writer.writerow(["demo", i, i, (i - 1) / 25, count, 10])
     with (tmp_path / "tracks.csv").open("w", newline="") as file:
         writer = csv.writer(file)
         writer.writerow(TRACKS_HEADER)
@@ -374,6 +379,8 @@ def test_inconsistent_metadata(tmp_path, source, frame):
     write_run_metadata(tmp_path, {"source": {"source_id": "other"}})
     with pytest.raises(ValueError, match="source ID mismatch"):
         summarize_tracking_run(tmp_path)
-    write_run_metadata(tmp_path, {"status": "completed", "execution": {"processed_frames": 2}})
+    write_run_metadata(
+        tmp_path, {"status": "completed", "execution": {"processed_frames": 2}}
+    )
     with pytest.raises(ValueError, match="Completed run"):
         summarize_tracking_run(tmp_path)

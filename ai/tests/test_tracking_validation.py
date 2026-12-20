@@ -98,6 +98,7 @@ def test_invalid_json_fields(export, filename, key, value):
 @pytest.mark.parametrize(
     "filename,key,value",
     [
+        ("frames.csv", "frame_index", "2"),
         ("frames.csv", "timestamp_s", "0.04"),
         ("frames.csv", "source_frame_index", ""),
         ("frames.csv", "source_frame_index", "118"),
@@ -105,6 +106,8 @@ def test_invalid_json_fields(export, filename, key, value):
         ("tracks.csv", "source_frame_index", "121"),
         ("tracks.csv", "class_id", "4"),
         ("tracks.csv", "x2", "321"),
+        ("tracks.csv", "x2", "1"),
+        ("tracks.csv", "y2", "2"),
         ("tracks.csv", "confidence", "nan"),
     ],
 )
@@ -122,4 +125,14 @@ def test_invalid_csv_fields(export, filename, key, value):
 def test_unreadable_video(export):
     (export / "annotated.mp4").write_bytes(b"broken")
     with pytest.raises(ValueError, match="Cannot open video"):
+        validate_tracking_outputs(export)
+
+
+def test_duplicate_track_in_one_frame(export):
+    path = export / "tracks.csv"
+    with path.open(newline="") as file:
+        rows = list(csv.reader(file))
+    with path.open("a", newline="") as file:
+        csv.writer(file).writerow(rows[1])
+    with pytest.raises(ValueError, match="Duplicate track ID"):
         validate_tracking_outputs(export)
