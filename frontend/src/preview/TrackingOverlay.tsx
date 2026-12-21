@@ -3,7 +3,6 @@ import type { Snapshot } from './SnapshotView'
 
 const colors = ['#49eab1', '#fd75ce', '#53cafa', '#517aff', '#fbe43a', '#cd95ff', '#ff935d']
 
-// Preview adapter until the shared overlay replaces the snapshot renderer.
 export function TrackingOverlay({frame, history, width, height, layers, snapshot}: {
   frame: Frame | null; history: Frame[]; width: number; height: number; layers: Layers; snapshot?: Snapshot
 }) {
