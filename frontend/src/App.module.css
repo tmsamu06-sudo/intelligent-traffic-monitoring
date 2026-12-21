@@ -41,6 +41,15 @@ h1, h2 { font-size: clamp(24px,2vw,34px); }
 h2 { margin-bottom: 20px; }
 h2 small { margin-left: 10px; font-size: .61em; color: #475467; font-weight: 450; letter-spacing: 0; }
 p { margin-top: 6px; color: #475467; }
+.heading { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.heading h1, .panel p { overflow-wrap: anywhere; }
+.badge { display: inline-flex; align-items: center; gap: 6px; border-radius: 20px; padding: 5px 10px;
+  font-size: 12px; font-weight: 600; color: #475467; background: #f2f4f7; }
+.badge::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.badge[data-state=Playing], .badge[data-state=Completed] { background: #e6f8ef; color: #067647; }
+.badge[data-state=Paused] { background: #fff4dc; color: #874900; }
+.badge[data-state=Loading] { background: #eff4ff; color: #1849a9; }
+.badge[data-state=Failed] { background: #ffebe9; color: #b42318; }
 .count { margin: 14px 0; border-top: 1px solid var(--rule); padding-top: 12px; gap: 16px; color: #475467; }
 .count strong { color: #101828; font-size: clamp(40px,4vw,72px); line-height: 1; letter-spacing: -.06em; }
 .plot { width: 100%; height: clamp(68px,7vw,148px); color: var(--blue); background:
