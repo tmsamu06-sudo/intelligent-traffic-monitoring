@@ -4,7 +4,12 @@ import sys
 from importlib import import_module
 from pathlib import Path
 
-from fastapi import FastAPI
+import asyncio
+from contextlib import asynccontextmanager
+
+from fastapi import Body, FastAPI, HTTPException
+
+from . import tracking
 
 ROOT = Path(__file__).resolve().parents[1]
 _demo = os.getenv("DEMO_RUN", "").strip()
@@ -25,9 +30,62 @@ def optional_module(name):
         return None
 
 
-app = FastAPI(title="Traffic Monitor")
+registry = tracking.Registry()
+
+
+@asynccontextmanager
+async def lifespan(app):
+    yield
+    if registry.active:
+        registry.active.stop_event.set()
+        await asyncio.shield(registry.active.task)
+
+
+app = FastAPI(title="Traffic Monitor", lifespan=lifespan)
 app.state.demo_run = DEMO_RUN
 app.state.device = DEVICE
 videos = optional_module("videos")
 if videos is not None:
     app.include_router(videos.router, prefix=API)
+
+
+def lookup(run_id):
+    run = registry.runs.get(run_id)
+    if run is None:
+        raise HTTPException(404, "Unknown run")
+    return run
+
+
+@app.post(API + "/runs", status_code=201)
+async def start_run(source_id: str = Body(embed=True, min_length=1)):
+    if videos is None:
+        raise HTTPException(503, "Video catalog is not installed")
+    try:
+        source = await asyncio.to_thread(videos.resolve_source, source_id)
+    except KeyError:
+        raise HTTPException(404, "Unknown video") from None
+    except ValueError:
+        raise HTTPException(409, "Incomplete video") from None
+    if source is None:
+        raise HTTPException(404, "Unknown video")
+    if not isinstance(source, dict):
+        fields = ("source_id", "split", "first_image", "frame_files", "width",
+                  "height", "fps", "total_frames", "available", "reason")
+        source = {k: getattr(source, k) for k in fields if hasattr(source, k)}
+    if source["source_id"] != source_id:
+        raise HTTPException(404, "Unknown video")
+    if not source.get("available", True) or not source["total_frames"]:
+        raise HTTPException(409, source.get("reason") or "Missing frames")
+    if DEMO_RUN is None and source["split"] != "test":
+        raise HTTPException(404, "Unknown test video")
+    worker = getattr(tracking, "run_tracking", None)
+    if worker is None:
+        raise HTTPException(503, "Tracker integration is not installed")
+    try:
+        info = await registry.start(source, DEMO_RUN, DEVICE, worker)
+    except Exception:
+        log.exception("Could not start tracking")
+        raise HTTPException(500, "Could not start tracking") from None
+    if info is None:
+        raise HTTPException(409, "Another run is active")
+    return info
