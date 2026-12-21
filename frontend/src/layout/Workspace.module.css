@@ -1,0 +1,7 @@
+.workspace, .summary { display: grid; grid-template-columns: 2.42fr minmax(300px,1fr); gap: 16px; }
+.summary { grid-template-columns: 2fr 1fr; gap: 32px; }
+.summary > div + div { border-left: 1px solid var(--rule); padding-left: 24px; }
+@media (max-width: 900px) {
+  .workspace, .summary { grid-template-columns: minmax(0,1fr); }
+  .summary > div + div { border: none; padding: 0; }
+}

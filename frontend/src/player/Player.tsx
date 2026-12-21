@@ -3,7 +3,7 @@ import type { Layers, VideoItem } from '../data/contracts'
 import type { RunState } from '../data/runs'
 import type { Playback } from '../hooks/usePlayback'
 import type { Snapshot } from '../preview/SnapshotView'
-import { TrackingOverlay } from '../preview/TrackingOverlay'
+import { TrackingOverlay } from './TrackingOverlay'
 import { PlaybackControls } from './PlaybackControls'
 import s from './Player.module.css'
 

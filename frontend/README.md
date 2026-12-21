@@ -22,6 +22,50 @@ The scripts use the five V0 runs in [the validation results file](../documentati
 
 Generated assets are ignored by Git. The five clips require about 310 MB. Vite copies public files into the production build. Keep builds containing dataset images private.
 
+## Single validation replay and display tests
+
+For the current MVI_20062 export, use this alternative to the five archived runs.
+Run from frontend with PyYAML in the gtl-dl environment. The command refreshes
+the local MVI_20062 replay and catalog. Avoid mixing exports in the same folder.
+The generated catalog takes precedence over the legacy snapshot index.
+
+```sh
+python -B scripts/prepare_demo.py ../outputs/frontend_demo/MVI_20062_20261221_213624
+PYTHONPATH=scripts python -B -m unittest discover -s tests
+npm test
+npm run build
+```
+
+The replay catalog contains one playable clip. The separate test_catalog.json
+records numeric continuity, not replay availability. Expect 37 of 40 continuous
+sequences and gaps in MVI_39051, MVI_39211 and MVI_39271. Test FPS defaults to
+25 and can be overridden with --test-fps. The synthetic empty fixture is only
+for tests. Never publish public/demo or the resulting dist directory.
+
+Check 800 raw images at 960 × 540, 25 FPS, 32 seconds, 5,709 tracked boxes,
+55 distinct IDs, peak 12 and no empty frames. Frame 30 has eight tracks at
+1.16 s. The last frame has three at 31.96 s. Mean processing time is 16.5 ms.
+IDs do not measure the number of unique vehicles.
+
+The offline sample matches tracked boxes to unused same-class validation labels
+in descending confidence order at IoU ≥ 0.50. Expect 3,949 matched, 1,760 extra,
+513 missed, precision 69.2%, recall 88.5%, F1 77.7% and mean matched IoU 90.3%.
+Missing files break the reference curve and suppress aggregate scores.
+An empty label file counts as zero. The replay also generates a separate result at IoU 0.75.
+
+With Vite on port 5173 and Python Playwright installed:
+
+1. Run `python tests/layout_smoke.py` (optionally set BROWSER_CHANNEL=msedge).
+   Check 1536 × 1024, 1280 × 720 and 390 × 844. Verify keyboard navigation,
+   independent layers and table scrolling. The test intercepts the library
+   request in memory to exercise expansion and filtering with real thumbnails.
+2. Run `python tests/player_smoke.py` with Playwright Chromium. Check that
+   seeking back restores the overlay and fullscreen keeps it aligned.
+3. Select the replay twice rapidly, stop and verify Tracking remains visible.
+   Replay through frame 800 and verify automatic navigation to Evaluation. Check the summary and class
+   totals.
+   Repeat with distinct playable sources when multiple exports are available.
+
 ## Demonstration
 
 Choose MVI_20062, pause, toggle ID labels with Space and resume. The player only seeks through frames already delivered. Check frame 30 at 1.16 s with eight active tracks. When both processing and playback finish, the page moves to Evaluation once. Manual navigation remains available. A stopped or failed run does not trigger this transition.
@@ -54,14 +98,13 @@ python3 -B tests/evaluation_demo.py
 | `player_smoke.py` | Local replay. Checks stepping, seeking, keyboard switches, labels, trails, fullscreen, missing images and retry |
 | `evaluation_demo.py` | Local 800-frame replay. Pauses, hides labels, resumes, verifies automatic navigation, compares both downloaded CSVs with the table and saved evaluations and checks mobile width |
 
-Local validation reference for MVI_20062 at IoU 0.50: 3,942 matched, 1,736 extra, 520 missed. Precision 69.4%, recall 88.3%, F1 77.8%, mean IoU 90.4%. At 0.75 the F1 is 74.2%.
+Archived V0 validation reference for MVI_20062 at IoU 0.50: 3,942 matched, 1,736 extra, 520 missed. Precision 69.4%, recall 88.3%, F1 77.8%, mean IoU 90.4%. At 0.75 the F1 is 74.2%.
 
 ## Server handoff
 
 No live server is connected or tested in this checkout. The local demo uses recorded outputs. To integrate the server, keep `src/data/contracts.ts` and the `RunClient` interface in `src/data/runs.ts` as the boundary.
 
-- Replace the preview catalog import in `useVideoSelection` with `listVideos(signal)`. Supply item availability and reasons. The five local validation clips are separate from the final 40-video test catalog.
+- Connect `src/data/catalog.ts` to the server. Supply item availability and reasons. The five local validation clips are separate from the final 40-video test catalog.
 - Pass a stable server client to `useRun` in `src/preview/usePreview.ts`. Implement start, subscription cleanup and stop. Each job needs a unique run ID. Use source timestamps and raw image URLs. Report connection loss as a failed end event and only emit complete, non-partial status after all frames.
 - In `src/hooks/useEvaluation.ts` replace the `forDemoRun` binding with the shared `getEvaluation(run_id, iou, signal)`. Preserve the server's run ID. Return the requested source, IoU and state (pending, ready or unavailable). Advertise supported thresholds in `run.evaluation_ious`. Polling and cancellation stay in the hook.
-- The preview table, chart, overlay and catalog can be replaced by the shared components when available. Keep the same data and callback contracts.
 - Repeat the demonstration and both completion orders against real endpoints. Record server results separately with the server version, run ID, threshold and downloaded CSV.

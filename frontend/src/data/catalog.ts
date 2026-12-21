@@ -1,5 +1,5 @@
 import type { VideoItem } from '../data/contracts'
-import type { Snapshot } from './SnapshotView'
+import type { Snapshot } from '../preview/SnapshotView'
 
 export type PreviewItem = VideoItem & { snapshot?: Snapshot }
 

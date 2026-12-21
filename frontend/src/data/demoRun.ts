@@ -6,7 +6,7 @@ type Listener = (event: RunEvent) => void
 async function read(path: string, signal: AbortSignal) {
   const response = await fetch(path, { signal })
   if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
-    throw new Error('Demo data unavailable. Run scripts/prepare_runs.py and retry.')
+    throw new Error('Demo data unavailable. Prepare the local replay data and retry.')
   }
   return response.json()
 }

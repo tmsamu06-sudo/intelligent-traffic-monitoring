@@ -58,7 +58,7 @@ def main():
         page.route("**/demo/catalog.json", lambda route: route.fulfill(json=items))
         page.goto("http://127.0.0.1:5173", wait_until="networkidle")
         page.evaluate(CLIENT)
-        cards = page.locator("#library button")
+        cards = page.locator("#library button[aria-pressed]:not([aria-label])")
         export = page.get_by_role("button", name="Export CSV")
         iou = page.get_by_role("combobox")
         js = page.evaluate
@@ -75,7 +75,7 @@ def main():
             cards.nth(i).evaluate("b => b.click()")
         js("frame(1)")
         expect(page.locator("aside strong")).to_have_text("00")
-        expect(page.locator("figure polyline")).to_have_count(0)
+        expect(page.locator("figure [data-layer=trails] path")).to_have_count(0)
         page.get_by_role("button", name="Pause", exact=True).click()
         js("frame(2); end(); end()")
         wait("requests.length === 1")

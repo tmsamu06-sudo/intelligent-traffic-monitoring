@@ -1,5 +1,5 @@
 import type { Layers, SeriesPoint } from '../data/contracts'
-import { CountChart } from '../preview/CountChart'
+import { CountChart } from '../charts/CountChart'
 import { LayerSwitches } from './LayerSwitches'
 import s from '../App.module.css'
 

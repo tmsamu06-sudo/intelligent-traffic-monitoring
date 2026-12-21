@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import type { Frame, Run, Summary } from '../data/contracts'
 import { useEvaluation } from '../hooks/useEvaluation'
-import { ClassTable } from '../preview/ClassTable'
-import { CountChart } from '../preview/CountChart'
+import { ClassTable } from './ClassTable'
+import { CountChart } from '../charts/CountChart'
 import { EvaluationHeader } from './EvaluationHeader'
 import { MetricStrip } from './MetricStrip'
+import grid from '../layout/Workspace.module.css'
 import app from '../App.module.css'
 import s from './Evaluation.module.css'
 
@@ -55,7 +56,7 @@ export function EvaluationSection({ run, frames, thumbnail, replay, summary }: P
           : data?.state === 'unavailable' ? data.reason || 'Reference labels unavailable.'
           : 'Waiting for evaluation…'}
       </div>}
-    <div className={app.summary}>
+    <div className={grid.summary}>
       <div>
         <CountChart points={series} mode="evaluation"/>
       </div>

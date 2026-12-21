@@ -40,14 +40,14 @@ def main():
         check(30)
         panel = page.locator("aside")
         expect(panel.get_by_role("status")).to_have_text("Paused")
-        expect(panel).to_contain_text("YOLO11n + ByteTrack")
+        expect(panel).to_contain_text(json.loads((demo / "run.json").read_text())["model_name"] + " + ByteTrack")
         expect(panel.get_by_text("25", exact=True)).to_be_visible()
         chart = panel.get_by_role("img")
         expect(chart).to_have_attribute("aria-label", "Tracks through frame 30, peak " +
             str(max(frame["tracked_count"] for frame in frames[:30])))
-        assert len(chart.locator("polyline").get_attribute("points").split()) == 30
+        assert chart.locator("path[stroke]").get_attribute("d").count("H") + 1 == 30
         original = overlay.inner_html()
-        for label, selector in [("Bounding boxes", "rect[fill=none]"), ("ID labels", "text"), ("Trails", "polyline")]:
+        for label, selector in [("Bounding boxes", "[data-layer=boxes] rect"), ("ID labels", "text"), ("Trails", "[data-layer=trails] path")]:
             switch = panel.get_by_role("switch", name=label)
             expect(switch).to_be_checked()
             assert overlay.locator(selector).count() > 0
@@ -57,17 +57,17 @@ def main():
             assert int(panel.locator("strong").inner_text()) == frames[29]["tracked_count"]
             if label == "Bounding boxes":
                 check(30)
-                assert overlay.locator("polyline").count() > 0
+                assert overlay.locator("[data-layer=trails] path").count() > 0
             switch.press("Enter")
             assert overlay.inner_html() == original
         click("Next frame")
         check(31)
-        assert len(chart.locator("polyline").get_attribute("points").split()) == 31
+        assert chart.locator("path[stroke]").get_attribute("d").count("H") + 1 == 31
         slider.fill("30")
         check(30)
         assert overlay.inner_html() == original
 
-        assert len(chart.locator("polyline").get_attribute("points").split()) == 30
+        assert chart.locator("path[stroke]").get_attribute("d").count("H") + 1 == 30
         click("Enter fullscreen")
         page.wait_for_function("!!document.fullscreenElement")
         bounds = page.locator("figure img").bounding_box()

@@ -5,7 +5,8 @@ import { TrackingPanel } from '../tracking/TrackingPanel'
 import { Player } from '../player/Player'
 import { usePreview } from './usePreview'
 import type { Layers, SeriesPoint, Summary, VideoItem } from '../data/contracts'
-import s from '../App.module.css'
+import s from '../layout/Workspace.module.css'
+import { RunSummary } from '../evaluation/RunSummary'
 
 type Track = { frame: number; id: number | null; box: number[]; label: string; score: number }
 export interface Snapshot {
@@ -64,7 +65,7 @@ export function SnapshotView({ item, clip, layers, onToggle, revision, isCurrent
         layers={layers} start={completed ? playback.reset : start} stop={stream.stop}/>
       <TrackingPanel sourceId={run?.source_id ?? item.source_id}
         status={panelStatus(preview, !!snapshot, autoStart)}
-        model={run ? [run.model_name, run.tracker_name].join(' + ') : 'YOLO11n + ByteTrack'}
+        model={run ? [run.model_name, run.tracker_name].join(' + ') : 'YOLO11 + ByteTrack'}
         points={points} totalFrames={run?.total_frames ?? item.total_frames}
         fps={run?.fps ?? item.fps} layers={layers} onToggle={onToggle}/>
     </section>
@@ -73,8 +74,8 @@ export function SnapshotView({ item, clip, layers, onToggle, revision, isCurrent
       {completed ? <EvaluationSection key={completed.run_id} run={completed} frames={stream.frames}
         thumbnail={item.thumbnail_url} replay={replay} summary={clip?.summary}/> : <>
         <h2 id="evaluation-title">Evaluation <small>{item.source_id}</small></h2>
-        <p>{stream.status === 'stopped' || stream.status === 'failed'
-          ? 'No evaluation for an incomplete run.' : 'Results will appear when processing finishes.'}</p>
+        {snapshot ? <RunSummary clip={snapshot} runId={snapshot.id}/> : <p>{stream.status === 'stopped' || stream.status === 'failed'
+          ? 'No evaluation for an incomplete run.' : 'Results will appear when processing finishes.'}</p>}
       </>}
     </section>
   </>

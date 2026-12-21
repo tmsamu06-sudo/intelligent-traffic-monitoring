@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'
 import type { Layers, Section } from './data/contracts'
 import { SnapshotView } from './preview/SnapshotView'
 import { useVideoSelection } from './hooks/useVideoSelection'
-import { VideoLibrary } from './preview/VideoLibrary'
+import { VideoLibrary } from './library/VideoLibrary'
 import styles from './App.module.css'
 
-const sections = ['tracking', 'library', 'evaluation'] as const
+import { Header, sections } from './layout/Header'
 
 function currentSection(): Section {
   return sections.find(section => location.hash === '#' + section) ?? 'tracking'
@@ -36,29 +36,19 @@ export default function App() {
     }
   }, [loading])
 
+  const [expanded, expand] = useState(false)
+  const [available, filter] = useState(false)
   const library = (
     <section id="library" aria-labelledby="library-title">
-      <h2 id="library-title">Video library <small>{items.length} videos</small></h2>
-      <VideoLibrary items={items} selectedId={selected?.source_id} onSelect={select}
+      <VideoLibrary expanded={expanded} expand={expand} available={available} filter={filter}
+        items={items} selectedId={selected?.source_id} onSelect={select}
         loading={loading} error={error} onRetry={retry} />
     </section>
   )
 
   return (
     <>
-      <header className={styles.bar}>
-        <div className={styles.brand}>
-          <svg width="43" height="24" viewBox="0 0 43 24" aria-hidden="true">
-            <path fill="currentColor" d="M0 23 22 1h9L12 23zm19 0L34 1h9L31 23z"/>
-          </svg>
-          Traffic Monitor
-        </div>
-        <nav aria-label="Main">
-          {sections.map(id => <a key={id} href={'#' + id}
-            aria-current={active === id ? 'location' : undefined}>{id}</a>)}
-        </nav>
-        <span className={styles.dataset}>UA-DETRAC</span>
-      </header>
+      <Header activeSection={active} onNavigate={setActive}/>
       <main>
         {selected ? <SnapshotView key={selection.revision} item={selected} clip={selected.snapshot}
           revision={selection.revision} isCurrent={selection.isCurrent}

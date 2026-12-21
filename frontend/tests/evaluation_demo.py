@@ -9,6 +9,9 @@ from playwright.sync_api import expect, sync_playwright
 def verify(page, threshold):
     fixture = Path(__file__).resolve().parents[1] / "public/demo/MVI_20062"
     data = json.loads((fixture / f"evaluation-{threshold:.2f}.json").read_text())
+    expect(page.locator("#evaluation dd")).to_have_text([
+        f"{data['overall'][key]*100:.1f}%" for key in ("precision", "recall", "f1", "mean_iou")
+    ])
     with page.expect_download() as download:
         page.get_by_role("button", name="Export CSV").click()
     with download.value.path().open(newline="") as file:
@@ -24,7 +27,7 @@ def verify(page, threshold):
             assert (float(row[field]) if row[field] else None) == value
         if index:
             cells = page.locator("tbody tr").nth(index-1).locator("td").all_text_contents()
-            assert cells[:3] == [row[key] for key in ("tp", "fp", "fn")]
+            assert [v.replace(",", "") for v in cells[:3]] == [row[key] for key in ("tp", "fp", "fn")]
             assert cells[3:] == ["—" if expected[key] is None else f"{expected[key]*100:.1f}%"
                                  for key in ("precision", "recall", "f1", "mean_iou")]
     print(threshold, rows[0], flush=True)
@@ -45,10 +48,8 @@ def main():
         page.get_by_role("button", name="Resume").click()
         page.wait_for_url("**/#evaluation", timeout=100000)
         expect(page.locator("aside strong")).to_have_text("03")
-        expect(page.locator("#evaluation dd")).to_have_text(["69.4%", "88.3%", "77.8%", "90.4%"])
         run = verify(page, 0.5)
         page.get_by_role("combobox", name="IoU").select_option("0.75")
-        expect(page.locator("#evaluation dd").nth(2)).to_have_text("74.2%")
         assert verify(page, 0.75) == run
         page.set_viewport_size({"width": 390, "height": 844})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")

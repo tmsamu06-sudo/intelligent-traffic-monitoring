@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { listVideos, type PreviewItem } from '../preview/catalog'
+import { listVideos, type PreviewItem } from '../data/catalog'
 
 export function useVideoSelection() {
   const [items, setItems] = useState<PreviewItem[]>([])
