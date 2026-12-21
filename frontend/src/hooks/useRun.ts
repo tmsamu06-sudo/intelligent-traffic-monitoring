@@ -1,0 +1,79 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { initialRun, receive, type RunClient, type RunState } from '../data/runs'
+import { demoClient } from '../data/demoRun'
+
+interface Attempt {
+  controller: AbortController
+  runId?: string
+  unsubscribe?: () => void
+}
+
+export function useRun(sourceId: string, client: RunClient = demoClient) {
+  const [state, setState] = useState<RunState>(initialRun)
+  const current = useRef<Attempt | null>(null)
+
+  const release = useCallback(() => {
+    const previous = current.current
+    current.current = null
+    if (!previous) return
+    previous.controller.abort()
+    previous.unsubscribe?.()
+    if (previous.runId) void client.stopRun(previous.runId).catch(console.error)
+  }, [client])
+
+  useEffect(() => {
+    setState(initialRun)
+    return release
+  }, [release, sourceId])
+
+  const start = useCallback(async () => {
+    release()
+    const attempt: Attempt = { controller: new AbortController() }
+    current.current = attempt
+    setState({ ...initialRun, status: 'starting' })
+    try {
+      const run = await client.startRun(sourceId, attempt.controller.signal)
+      if (current.current !== attempt) {
+        await client.stopRun(run.run_id)
+        return
+      }
+      attempt.runId = run.run_id
+      setState({ ...initialRun, run, status: 'running' })
+      const unsubscribe = client.subscribe(run.run_id, event => {
+        if (current.current !== attempt || event.run_id !== run.run_id) return
+        setState(previous => receive(previous, event))
+        if (event.type === 'end') {
+          current.current = null
+          attempt.unsubscribe?.()
+        }
+      })
+      // A cached stream may already have sent its end event.
+      if (current.current === attempt) attempt.unsubscribe = unsubscribe
+      else unsubscribe()
+    } catch (error) {
+      if (current.current !== attempt) return
+      release()
+      setState(previous => ({ ...previous, status: 'failed',
+        error: error instanceof Error ? error.message : 'Could not start tracking.' }))
+    }
+  }, [client, release, sourceId])
+
+  const stop = useCallback(async () => {
+    const attempt = current.current
+    if (!attempt) return
+    if (!attempt.runId) {
+      release()
+      setState({ ...initialRun, status: 'stopped' })
+      return
+    }
+    try {
+      await client.stopRun(attempt.runId)
+    } catch {
+      if (current.current !== attempt) return
+      release()
+      setState(previous => ({ ...previous, status: 'failed', error: 'Could not stop the run.' }))
+    }
+  }, [client, release])
+
+  return { ...state, start, stop, retry: start }
+}
