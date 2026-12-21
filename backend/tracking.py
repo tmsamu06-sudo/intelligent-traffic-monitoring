@@ -26,6 +26,7 @@ class Run:
     changed: asyncio.Event = field(default_factory=asyncio.Event)
     task: asyncio.Task | None = None
     end: dict | None = None
+    evaluations: dict[float, asyncio.Task] = field(default_factory=dict)
 
     @property
     def source_id(self):
@@ -209,3 +210,44 @@ def run_tracking(run, emit, stop_event):
     except Exception as exc:
         finalize("failed", f"{type(exc).__name__}: {exc}")
         raise
+
+
+def _iou(a, b):
+    width = max(0, min(a[2], b[2]) - max(a[0], b[0]))
+    height = max(0, min(a[3], b[3]) - max(a[1], b[1]))
+    intersection = width * height
+    area = sum(max(0, x2-x1) * max(0, y2-y1) for x1, y1, x2, y2 in (a, b))
+    union = area - intersection
+    return intersection / union if union > 0 else 0.0
+
+
+def match_frame(predictions, labels, iou):
+    """Match pixel-space class_id/bbox_xyxy records. Return counts keyed by class ID.
+
+    Predictions additionally carry confidence and optionally track_id. A missing
+    field denotes a prefiltered CSV row, an explicit null denotes an untracked box.
+    """
+    if not 0 < iou <= 1:
+        raise ValueError("Expected IoU in (0, 1]")
+    remaining = {i: [] for i in range(4)}
+    counts = {i: dict(tp=0, fp=0, fn=0, iou_sum=0.0) for i in remaining}
+    for label in labels:
+        remaining[label["class_id"]].append(label["bbox_xyxy"])
+
+    # Classes have disjoint pools, so a global stable sort preserves each class order.
+    for prediction in sorted(predictions, key=lambda p: -p["confidence"]):
+        if prediction.get("track_id", 0) is None:
+            continue
+        cls = prediction["class_id"]
+        boxes = remaining[cls]
+        scores = [_iou(prediction["bbox_xyxy"], box) for box in boxes]
+        best = max(scores, default=0.0)
+        if best >= iou:
+            boxes.pop(scores.index(best))
+            counts[cls]["tp"] += 1
+            counts[cls]["iou_sum"] += best
+        else:
+            counts[cls]["fp"] += 1
+    for cls, boxes in remaining.items():
+        counts[cls]["fn"] = len(boxes)
+    return counts
