@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import time
 from contextlib import ExitStack
@@ -109,9 +110,23 @@ def run_tracking(run, emit, stop_event):
     if convert is None:
         from .schemas import to_frame_event as convert
 
+    sent = 0
+
     def publish(packet):
+        nonlocal sent
         event = convert(run.run_id, packet)
-        emit(event.model_dump(mode="json") if hasattr(event, "model_dump") else event)
+        if hasattr(event, "model_dump"):
+            event = event.model_dump(mode="json")
+        if (event["type"] != "frame" or event["run_id"] != run.run_id
+                or event["source_id"] != run.source_id or event["frame_index"] != sent + 1
+                or sent >= run.source["total_frames"] or "frame_bgr" in event):
+            raise ValueError("Invalid or out-of-order frame event")
+        original, _ = run.source["frame_files"][sent]
+        if original != event["source_frame_index"]:
+            raise ValueError("Frame does not match the source image")
+        json.dumps(event, allow_nan=False)
+        emit(event)
+        sent += 1
 
     if run.mode == "replay":
         count = 0

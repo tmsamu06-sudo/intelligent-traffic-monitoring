@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import Body, FastAPI, HTTPException
 
-from . import tracking
+from . import streaming, tracking
 
 ROOT = Path(__file__).resolve().parents[1]
 _demo = os.getenv("DEMO_RUN", "").strip()
@@ -46,6 +46,8 @@ async def lifespan(app):
 app = FastAPI(title="Traffic Monitor", lifespan=lifespan)
 app.state.demo_run = DEMO_RUN
 app.state.device = DEVICE
+app.state.registry = registry
+app.include_router(streaming.router, prefix=API)
 schemas = optional_module("schemas")
 videos = optional_module("videos")
 if videos is not None:
