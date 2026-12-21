@@ -1,4 +1,3 @@
-"""Build optional local stills for the layout before the demo API is connected."""
 import csv
 import json
 import shutil
@@ -34,15 +33,27 @@ def snapshot(row):
         if i > 30:
             break
         box = [float(r[k]) for k in ("x1", "y1", "x2", "y2")]
-        tracks.append(dict(frame=i, id=int(r["track_id"]), box=box,
-                           label=("car", "bus", "van", "others")[int(r["class_id"])],
-                           score=float(r["confidence"])))
+        tracks.append(
+            dict(
+                frame=i,
+                id=int(r["track_id"]),
+                box=box,
+                label=("car", "bus", "van", "others")[int(r["class_id"])],
+                score=float(r["confidence"]),
+            )
+        )
     assert sum(t["frame"] == 30 for t in tracks) == int(frame["tracked_count"])
     shutil.copyfile(image, OUT / image.name)
-    return dict(id=seq, image="/snapshots/" + image.name, fps=source["fps"],
-                width=source["width"], height=source["height"], tracks=tracks,
-                counts=[int(r["tracked_count"]) for r in frames],
-                summary=json.loads((run / "summary.json").read_text(encoding="utf-8")))
+    return dict(
+        id=seq,
+        image="/snapshots/" + image.name,
+        fps=source["fps"],
+        width=source["width"],
+        height=source["height"],
+        tracks=tracks,
+        counts=[int(r["tracked_count"]) for r in frames],
+        summary=json.loads((run / "summary.json").read_text(encoding="utf-8")),
+    )
 
 
 if __name__ == "__main__":

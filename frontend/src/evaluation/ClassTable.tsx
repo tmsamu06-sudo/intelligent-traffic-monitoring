@@ -8,7 +8,7 @@ export function ClassTable({ rows }: { rows: Evaluation['by_class'] }) {
   return <div className={s.scroll} tabIndex={0} role="region" aria-label="Class results">
     <table>
       <caption>Performance by class</caption>
-      <thead><tr>{['Class','Matched','Extra','Missed','Precision','Recall','F1 score'].map(name =>
+      <thead><tr>{['Class','Matched','Extra','Missed','Precision','Recall','F1 score','Mean IoU'].map(name =>
         <th scope="col" key={name}>{name}</th>)}</tr></thead>
       <tbody>{names.map((name,id) => {
         const row = rows.find(r => r.class_id === id)
@@ -20,6 +20,7 @@ export function ClassTable({ rows }: { rows: Evaluation['by_class'] }) {
             {row?.f1 == null ? <div/> : <span><i style={{width: 100*row.f1+'%'}}/></span>}
             {percent(row?.f1)}
           </div></td>
+          <td>{percent(row?.mean_iou)}</td>
         </tr>
       })}</tbody>
     </table>

@@ -1,31 +1,26 @@
 # Traffic Monitor frontend
 
-Run the following from `frontend/` with Node.js and npm. Tested with Node 22.15.0 and npm 10.9.2.
+## Start a local replay
+
+Run these commands from `frontend/`. Use Node.js 22.15 or a compatible newer release, npm and Python 3.10+. The data scripts use only the Python standard library. On Windows substitute `python` for `python3`.
 
 ```sh
 npm ci
-npm run dev
-```
-
-The three sections are `/#tracking`, `/#library` and `/#evaluation`. Use `npm run build` to type-check and build. Use `npm run preview` to serve the build locally.
-
-## Local validation replay
-
-Run these commands from the frontend directory with Python 3.10 or newer. On Windows use `python` in place of `python3`.
-
-```sh
 python3 -B scripts/snapshots.py
 python3 -B scripts/prepare_runs.py
+python3 -B scripts/prepare_evaluations.py
 npm run dev
 ```
 
-Both scripts use the Python standard library and look up the five recorded V0 directories listed in [Samu's table](../documentation/samu_v0_v1_results.csv). A fresh clone needs the corresponding exports in `../outputs/tracking/` and raw frames in `../ai/dataset/images/val/`. The scripts skip missing sources. The frontend can start without those assets, but the library will be empty.
+Open the Vite URL (normally http://127.0.0.1:5173). Direct links are `/#tracking`, `/#library` and `/#evaluation`. The UI can start without the scripts, but needs local data to play a clip.
 
-- The first command builds the five frame-30 previews and archived summaries in `public/snapshots/`.
-- The second joins frame rows and track rows, including frames with zero objects. It writes `run.json`, ordered `frames.json` and raw JPEGs to `public/demo/<source_id>/`. It leaves existing demo folders alone unless they have the generator's `.local-v0` marker. All five local runs use about 310 MB. The original exports remain untouched.
-- Both generated directories are ignored by Git. Vite copies the public files into the local build. Keep builds containing dataset images private.
+The scripts use the five V0 runs in [the validation results file](../documentation/samu_v0_v1_results.csv). Restore their `../outputs/tracking/<run>/` folders and JPEGs in `../ai/dataset/images/val/` before generation. For accuracy metrics, also provide the matching normalized YOLO annotations in `../ai/dataset/labels/val/`. An empty label file means zero objects. A missing file means unknown ground truth and disables accuracy metrics and CSV export for that clip.
 
-Select a video to start replay automatically, or press play on the initial snapshot. Pause freezes the display while delivery continues. Step advances one frame while paused. Seeking pauses playback and is limited to the continuous range of received frames. Use fullscreen to enlarge the image, overlay and controls together. Stop ends delivery. Replay and Retry start fresh runs. A saved summary appears on the initial snapshot or after playback finishes.
+1. `snapshots.py` writes frame-30 previews and archived summaries to `public/snapshots/`.
+2. `prepare_runs.py` joins frame and track rows, including zero-object frames, and copies raw images, `run.json` and `frames.json` to `public/demo/<source_id>/`. Only generator-owned folders with a `.local-v0` marker are refreshed.
+3. `prepare_evaluations.py` writes `evaluation-0.50.json` and `evaluation-0.75.json` and declares both thresholds in the local run manifest. Re-run it after regenerating runs. A shared catalog at `/demo/catalog.json` takes priority over the preview list. A demo without `evaluation_ious` defaults to 0.50 only.
+
+Generated assets are ignored by Git. The five clips require about 310 MB. Vite copies public files into the production build. Keep builds containing dataset images private.
 
 ## Single validation replay and display tests
 
@@ -56,7 +51,7 @@ The offline sample matches tracked boxes to unused same-class validation labels
 in descending confidence order at IoU ≥ 0.50. Expect 3,949 matched, 1,760 extra,
 513 missed, precision 69.2%, recall 88.5%, F1 77.7% and mean matched IoU 90.3%.
 Missing files break the reference curve and suppress aggregate scores.
-An empty label file counts as zero. Other thresholds have no saved results.
+An empty label file counts as zero. The replay also generates a separate result at IoU 0.75.
 
 With Vite on port 5173 and Python Playwright installed:
 
@@ -67,22 +62,49 @@ With Vite on port 5173 and Python Playwright installed:
 2. Run `python tests/player_smoke.py` with Playwright Chromium. Check that
    seeking back restores the overlay and fullscreen keeps it aligned.
 3. Select the replay twice rapidly, stop and verify Tracking remains visible.
-   Replay through frame 800 and open Evaluation. Check the summary and class
-   totals. Automatic scrolling on completion is pending playback integration.
+   Replay through frame 800 and verify automatic navigation to Evaluation. Check the summary and class
+   totals.
    Repeat with distinct playable sources when multiple exports are available.
 
-## Tests
+## Demonstration
 
-Run `npm test` with Node 22.15 or equivalent support for the experimental TypeScript stripping flag. These tests run without the dataset. Run `npm run build` for the type and production build checks.
+Choose MVI_20062, pause, toggle ID labels with Space and resume. The player only seeks through frames already delivered. Check frame 30 at 1.16 s with eight active tracks. When both processing and playback finish, the page moves to Evaluation once. Manual navigation remains available. A stopped or failed run does not trigger this transition.
 
-For an optional browser check, start Vite on port 5173 with the validation demos prepared. Run `python tests/player_smoke.py` from `frontend` using Python with Playwright and Chromium installed. This checks stepping, seeking, overlay alignment, missing images and retry.
+The replay thumbnail restarts the same processed run without submitting another job. Selecting a library card starts a fresh run. Change IoU and export the displayed response. Each CSV contains Overall, Car, Bus, Van and Other. Precision, recall, F1 and mean IoU use raw 0–1 ratios. Unknown values are blank. An actual zero is exported as zero.
 
-## Integration
+For each frame and class, tracked boxes in descending confidence order match the best unused ground-truth box at or above the selected IoU. Overall F1 uses summed counts. Mean IoU uses matched pairs only. This measures box agreement. Distinct track IDs do not establish vehicle identity continuity.
 
-- `src/data/runs.ts` declares the run client and filters events using the run ID, source ID and 1-based frame index. `src/data/demoRun.ts` supplies the local client. A future server adapter should report a lost connection as a failed terminal event. The React hook accepts a client so the same UI can use either implementation.
-- `src/hooks/useRun.ts` owns the processing lifecycle. `src/hooks/usePlayback.ts` owns the display cursor and source timing. `src/player/Player.tsx` combines the decoded image with the shared tracking overlay.
+## Checks
 
-- `src/data/contracts.ts` defines the shared TypeScript types. Frame and source numbers are distinct. A missing track ID is null.
-- `src/App.tsx` owns section navigation, selection and layer preferences. Navigation is rendered by `Header({ activeSection, onNavigate })`.
-- `src/preview/SnapshotView.tsx` and `src/App.module.css` provide temporary visuals. The library, layout, charts, player overlay and evaluation use shared modules. The snapshot JSON is private to this preview. Use the shared contracts for the demo and server.
-- For the first check, select MVI_20062. Expect eight tracks at 1.16 seconds. Toggle boxes, labels and trails independently. With the archived catalog, switch to MVI_20064 and verify playback restarts with a clean history.
+```sh
+npm test
+npm run build
+```
+
+Use `npm run preview` to serve the production build. For browser checks, run `npm run dev -- --host 127.0.0.1 --port 5173 --strictPort` in one terminal and the following in another, using a Python environment with Playwright.
+
+```sh
+python3 -m pip install playwright
+python3 -m playwright install chromium
+python3 -B tests/evaluation_flow.py
+python3 -B tests/player_smoke.py
+python3 -B tests/evaluation_demo.py
+```
+
+| Check | Data and coverage |
+| --- | --- |
+| `npm test` | Synthetic frame streams, stale events, cancellation, duplicate frames and terminal states |
+| `evaluation_flow.py` | Vite development server, two-frame fake client, no dataset. Tests both completion orders, reduced motion, one scroll, replay, stops, disabled cards, empty frames, late responses, pending polling and export during threshold changes |
+| `player_smoke.py` | Local replay. Checks stepping, seeking, keyboard switches, labels, trails, fullscreen, missing images and retry |
+| `evaluation_demo.py` | Local 800-frame replay. Pauses, hides labels, resumes, verifies automatic navigation, compares both downloaded CSVs with the table and saved evaluations and checks mobile width |
+
+Archived V0 validation reference for MVI_20062 at IoU 0.50: 3,942 matched, 1,736 extra, 520 missed. Precision 69.4%, recall 88.3%, F1 77.8%, mean IoU 90.4%. At 0.75 the F1 is 74.2%.
+
+## Server handoff
+
+No live server is connected or tested in this checkout. The local demo uses recorded outputs. To integrate the server, keep `src/data/contracts.ts` and the `RunClient` interface in `src/data/runs.ts` as the boundary.
+
+- Connect `src/data/catalog.ts` to the server. Supply item availability and reasons. The five local validation clips are separate from the final 40-video test catalog.
+- Pass a stable server client to `useRun` in `src/preview/usePreview.ts`. Implement start, subscription cleanup and stop. Each job needs a unique run ID. Use source timestamps and raw image URLs. Report connection loss as a failed end event and only emit complete, non-partial status after all frames.
+- In `src/hooks/useEvaluation.ts` replace the `forDemoRun` binding with the shared `getEvaluation(run_id, iou, signal)`. Preserve the server's run ID. Return the requested source, IoU and state (pending, ready or unavailable). Advertise supported thresholds in `run.evaluation_ious`. Polling and cancellation stay in the hook.
+- Repeat the demonstration and both completion orders against real endpoints. Record server results separately with the server version, run ID, threshold and downloaded CSV.

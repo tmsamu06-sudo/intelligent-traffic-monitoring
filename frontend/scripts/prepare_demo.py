@@ -117,11 +117,14 @@ def main():
     for image in images:
         shutil.copyfile(image, target / image.name)
     run = {k: src[k] for k in ("source_id", "width", "height", "fps", "total_frames")}
-    run.update(run_id=meta["run_id"], model_name="YOLO11", tracker_name=meta["tracker"]["name"], mode="replay")
+    run.update(run_id=meta["run_id"], model_name="YOLO11", tracker_name=meta["tracker"]["name"], mode="replay",
+               evaluation_ious=[0.5, 0.75])
     save(target / "run.json", run)
     save(target / "frames.json", frames)
     save(target / "summary.json", summary)
-    save(target / "evaluation-0.50.json", evaluate(run, frames, summary, DATA / "labels/val"))
+    for threshold in run["evaluation_ious"]:
+        save(target / f"evaluation-{threshold:.2f}.json",
+             evaluate(run, frames, summary, DATA / "labels/val", threshold))
     sample = frames[29]
     tracks = [dict(frame=f["frame_index"], id=o["track_id"], box=o["bbox_xyxy"],
                    label=o["class_name"], score=o["confidence"])

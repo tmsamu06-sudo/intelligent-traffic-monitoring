@@ -15,7 +15,8 @@ export function CountChart({ points, mode }: { points: SeriesPoint[]; mode: 'liv
     <div className={s.plot} data-mode={mode}>
       {ticks.map(n => <div key={n} style={{bottom: 100*n/max+'%'}}><span>{n}</span></div>)}
       <svg viewBox="0 0 1000 100" preserveAspectRatio="none" role="img"
-        aria-label={'Tracked objects over '+end.toFixed(2)+' seconds'}>
+        aria-label={evaluation ? 'Tracked objects over '+end.toFixed(2)+' seconds'
+          : 'Tracks through frame '+points.at(-1)?.frame_index+', peak '+Math.max(...points.map(p => p.tracked_count))}>
         <path d={tracked+'V100H0Z'} fill="#2458f51b"/>
         <path d={tracked} stroke="var(--blue)"/>
         {truth && <path d={truth} stroke="#667085" strokeDasharray="5 4"/>}

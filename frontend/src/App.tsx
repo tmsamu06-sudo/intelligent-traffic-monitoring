@@ -1,4 +1,3 @@
-import { RunSummary } from './evaluation/RunSummary'
 import { useEffect, useState } from 'react'
 import type { Layers, Section } from './data/contracts'
 import { SnapshotView } from './preview/SnapshotView'
@@ -15,7 +14,6 @@ function currentSection(): Section {
 export default function App() {
   const [active, setActive] = useState<Section>(currentSection)
   const { items, selected, selection, loading, error, select, retry } = useVideoSelection()
-  const [finished, setFinished] = useState<{ revision: number; runId: string } | null>(null)
   const [layers, setLayers] = useState<Layers>({ boxes: true, labels: true, trails: true })
 
   useEffect(() => {
@@ -38,28 +36,31 @@ export default function App() {
     }
   }, [loading])
 
+  const [expanded, expand] = useState(false)
+  const [available, filter] = useState(false)
+  const library = (
+    <section id="library" aria-labelledby="library-title">
+      <VideoLibrary expanded={expanded} expand={expand} available={available} filter={filter}
+        items={items} selectedId={selected?.source_id} onSelect={select}
+        loading={loading} error={error} onRetry={retry} />
+    </section>
+  )
+
   return (
     <>
-      <Header activeSection={active} onNavigate={setActive} />
+      <Header activeSection={active} onNavigate={setActive}/>
       <main>
-        <section id="tracking" aria-label="Tracking">
-          {selected ? <SnapshotView key={selection.revision} item={selected} clip={selected.snapshot}
-            revision={selection.revision} isCurrent={selection.isCurrent} onFinished={setFinished}
-            layers={layers} onToggle={key => setLayers(prev => ({ ...prev, [key]: !prev[key] }))} />
-            : <div className={styles.empty}><h1>Tracking</h1>
-              {loading ? 'Loading videos…' : 'No playable video available.'}
-            </div>}
-        </section>
-        <section id="library" aria-labelledby="library-title">
-          <VideoLibrary items={items} selectedId={selected?.source_id} onSelect={select}
-            loading={loading} error={error} onRetry={retry} />
-        </section>
-        <section id="evaluation" aria-labelledby="evaluation-title">
-          <h2 id="evaluation-title">Evaluation <small>{selected?.source_id}</small></h2>
-          {selected?.snapshot && finished?.revision === selection.revision
-            ? <RunSummary key={finished.runId} runId={finished.runId} clip={selected.snapshot} />
-            : <p>{selected?.snapshot ? 'Summary available after playback.' : 'No saved summary available.'}</p>}
-        </section>
+        {selected ? <SnapshotView key={selection.revision} item={selected} clip={selected.snapshot}
+          revision={selection.revision} isCurrent={selection.isCurrent}
+          layers={layers} onToggle={key => setLayers(prev => ({ ...prev, [key]: !prev[key] }))}>
+          {library}
+        </SnapshotView> : <>
+          <section id="tracking" className={styles.empty}><h1>Tracking</h1>
+            {loading ? 'Loading videos…' : 'No playable video available.'}
+          </section>
+          {library}
+          <section id="evaluation"><h2>Evaluation</h2><p>Select a video to begin.</p></section>
+        </>}
       </main>
     </>
   )

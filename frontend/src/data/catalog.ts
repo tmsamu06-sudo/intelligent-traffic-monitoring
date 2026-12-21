@@ -5,7 +5,6 @@ export type PreviewItem = VideoItem & { snapshot?: Snapshot }
 
 async function readList(path: string, signal: AbortSignal) {
   const response = await fetch(path, { signal })
-  // Vite serves the SPA shell for unknown paths.
   if (response.status === 404 || (response.ok && response.headers.get('content-type')?.includes('text/html'))) return null
   if (!response.ok) throw new Error('Library request failed')
   const data = await response.json()

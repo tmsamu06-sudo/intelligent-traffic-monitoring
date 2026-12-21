@@ -1,10 +1,12 @@
-import { CountChart } from '../charts/CountChart'
-import grid from '../layout/Workspace.module.css'
-import { useEffect } from 'react'
+import type { ReactNode } from 'react'
+import { EvaluationSection } from '../evaluation/EvaluationSection'
+import { navigateTo, useEvaluationScroll } from '../hooks/useEvaluation'
+import { TrackingPanel } from '../tracking/TrackingPanel'
 import { Player } from '../player/Player'
 import { usePreview } from './usePreview'
-import type { Layers, Summary, VideoItem } from '../data/contracts'
-import s from '../App.module.css'
+import type { Layers, SeriesPoint, Summary, VideoItem } from '../data/contracts'
+import s from '../layout/Workspace.module.css'
+import { RunSummary } from '../evaluation/RunSummary'
 
 type Track = { frame: number; id: number | null; box: number[]; label: string; score: number }
 export interface Snapshot {
@@ -18,42 +20,63 @@ export interface Snapshot {
   summary: Summary
 }
 
-const controls = { boxes: 'Bounding boxes', labels: 'ID labels', trails: 'Trails' }
+function snapshotPoints(clip: Snapshot, limit = clip.counts.length): SeriesPoint[] {
+  return clip.counts.slice(0, limit).map((tracked_count, i) => ({
+    frame_index: i + 1, timestamp_s: i / clip.fps, tracked_count, gt_count: null,
+  }))
+}
 
-export function SnapshotView({ item, clip, layers, onToggle, revision, isCurrent, onFinished }: {
+function panelStatus({ stream, playback }: ReturnType<typeof usePreview>, preview: boolean, autoStart: boolean) {
+  if (stream.status === 'failed' || playback.imageError) return 'Failed'
+  if (stream.status === 'stopped') return 'Stopped'
+  if (preview) return 'Snapshot'
+  if (stream.status === 'idle' && !autoStart) return 'Ready'
+  if (!playback.shown) return 'Loading'
+  if (playback.ended && stream.status === 'completed') return 'Completed'
+  if (playback.paused) return 'Paused'
+  return 'Playing'
+}
+
+export function SnapshotView({ item, clip, layers, onToggle, revision, isCurrent, children }: {
   item: VideoItem; clip?: Snapshot; layers: Layers; onToggle: (key: keyof Layers) => void
-  revision: number; isCurrent: () => boolean; onFinished: (value: { revision: number; runId: string } | null) => void
+  revision: number; isCurrent: () => boolean; children: ReactNode
 }) {
   const autoStart = revision > 0
-  const { stream, start, playback } = usePreview(item.source_id, autoStart, isCurrent)
-  const { shown, history } = playback
+  const preview = usePreview(item.source_id, autoStart, isCurrent)
+  const { stream, start, playback } = preview
+  const { history } = playback
   const snapshot = !autoStart && stream.status === 'idle' ? clip : undefined
-  const complete = stream.status === 'completed' && shown?.frame_index === stream.run?.total_frames
-  useEffect(() => {
-    const runId = snapshot?.id ?? (complete ? stream.run?.run_id : undefined)
-    if (isCurrent()) onFinished(runId ? { revision, runId } : null)
-  }, [snapshot, complete, revision, stream.run?.run_id, isCurrent, onFinished])
+  const { run } = stream
+  const completed = stream.status === 'completed' ? run : null
+  useEvaluationScroll(completed?.run_id, playback.ended && !playback.imageError, isCurrent)
 
-  const index = shown?.frame_index ?? (snapshot ? 30 : 0)
-  const points = shown ? history.map(p => ({ ...p, gt_count: null }))
-    : snapshot?.counts.slice(0,30).map((tracked_count, i) => ({
-      frame_index: i+1, tracked_count, timestamp_s: i/snapshot.fps, gt_count: null,
-    })) ?? []
-  const count = shown?.tracked_count ?? snapshot?.tracks.filter(track => track.frame === index).length ?? 0
-  return <div className={grid.workspace}>
-    <Player item={item} snapshot={snapshot} stream={stream} playback={playback}
-      layers={layers} start={start} stop={stream.stop}/>
-    <aside className={s.panel}>
-      <h1>{item.source_id}</h1>
-      <p>{stream.run?.model_name ?? 'YOLO11'} + {stream.run?.tracker_name ?? 'ByteTrack'}</p>
-      <div className={s.count}><strong>{String(count).padStart(2, '0')}</strong>Active tracks</div>
-      <CountChart mode="live" points={points}/>
-      <div className={s.row}>Frame <span>{index} / {stream.run?.total_frames ?? item.total_frames}</span></div>
-      <div className={s.row}>Source FPS <span>{stream.run?.fps ?? item.fps}</span></div>
-      {(Object.keys(controls) as (keyof Layers)[]).map(key =>
-        <button className={s.row} type="button" key={key} role="switch" aria-checked={layers[key]} onClick={() => onToggle(key)}>
-          {controls[key]}<i/>
-        </button>)}
-    </aside>
-  </div>
+  function replay() {
+    playback.reset()
+    navigateTo('tracking')
+  }
+
+  const points = snapshot ? snapshotPoints(snapshot, 30)
+    : history.map(({ frame_index, timestamp_s, tracked_count }) => ({
+      frame_index, timestamp_s, tracked_count, gt_count: null,
+    }))
+  return <>
+    <section id="tracking" aria-label="Tracking" className={s.workspace}>
+      <Player item={item} snapshot={snapshot} stream={stream} playback={playback}
+        layers={layers} start={completed ? playback.reset : start} stop={stream.stop}/>
+      <TrackingPanel sourceId={run?.source_id ?? item.source_id}
+        status={panelStatus(preview, !!snapshot, autoStart)}
+        model={run ? [run.model_name, run.tracker_name].join(' + ') : 'YOLO11 + ByteTrack'}
+        points={points} totalFrames={run?.total_frames ?? item.total_frames}
+        fps={run?.fps ?? item.fps} layers={layers} onToggle={onToggle}/>
+    </section>
+    {children}
+    <section id="evaluation" aria-labelledby="evaluation-title">
+      {completed ? <EvaluationSection key={completed.run_id} run={completed} frames={stream.frames}
+        thumbnail={item.thumbnail_url} replay={replay} summary={clip?.summary}/> : <>
+        <h2 id="evaluation-title">Evaluation <small>{item.source_id}</small></h2>
+        {snapshot ? <RunSummary clip={snapshot} runId={snapshot.id}/> : <p>{stream.status === 'stopped' || stream.status === 'failed'
+          ? 'No evaluation for an incomplete run.' : 'Results will appear when processing finishes.'}</p>}
+      </>}
+    </section>
+  </>
 }

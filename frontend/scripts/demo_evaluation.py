@@ -36,7 +36,7 @@ def metrics(tp, fp, fn, total_iou):
                 mean_iou=ratio(total_iou, tp))
 
 
-def evaluate(run, frames, summary, labels):
+def evaluate(run, frames, summary, labels, threshold=.5):
     counts = [[0, 0, 0, 0.] for _ in range(4)]
     series = []
     for frame in frames:
@@ -51,7 +51,7 @@ def evaluate(run, frames, summary, labels):
             candidates = ((overlap(obs['bbox_xyxy'], box), i)
                           for i, (label, box) in enumerate(free) if label == cls)
             score, index = max(candidates, default=(0, None))
-            if score >= .5:
+            if score >= threshold:
                 free.pop(index)
                 counts[cls][0] += 1
                 counts[cls][3] += score
@@ -60,7 +60,7 @@ def evaluate(run, frames, summary, labels):
         for cls, _ in free:
             counts[cls][2] += 1
     missing = any(p['gt_count'] is None for p in series)
-    return dict(run_id=run['run_id'], source_id=run['source_id'], iou=.5,
+    return dict(run_id=run['run_id'], source_id=run['source_id'], iou=threshold,
                 series=series, summary=summary, state='unavailable' if missing else 'ready',
                 reason='Incomplete reference labels.' if missing else None,
                 overall=None if missing else metrics(*map(sum, zip(*counts))),

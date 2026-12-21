@@ -1,9 +1,12 @@
 import type { VideoItem } from '../data/contracts'
-import { useState } from 'react'
 import { VideoCard } from './VideoCard'
 import s from './VideoLibrary.module.css'
 
 interface Props {
+  expanded: boolean
+  expand: (value: boolean) => void
+  available: boolean
+  filter: (value: boolean) => void
   items: VideoItem[]
   selectedId?: string
   onSelect: (id: string) => void
@@ -12,9 +15,7 @@ interface Props {
   onRetry: () => void
 }
 
-export function VideoLibrary({ items, selectedId, onSelect, loading, error, onRetry }: Props) {
-  const [expanded, expand] = useState(false)
-  const [available, filter] = useState(false)
+export function VideoLibrary({ items, selectedId, onSelect, loading, error, onRetry, expanded, expand, available, filter }: Props) {
   const videos = available ? items.filter(item => item.available) : items
   return <>
     <div className={s.tools}>
