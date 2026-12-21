@@ -1,13 +1,14 @@
+import asyncio
 import logging
 import os
 import sys
 from importlib import import_module
 from pathlib import Path
 
-import asyncio
 from contextlib import asynccontextmanager
 
-from fastapi import Body, FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException, Response
+from fastapi.encoders import jsonable_encoder
 
 from . import streaming, tracking
 
@@ -50,6 +51,8 @@ app.state.registry = registry
 app.include_router(streaming.router, prefix=API)
 schemas = optional_module("schemas")
 videos = optional_module("videos")
+evaluation = optional_module("evaluation")
+THRESHOLDS = (0.50, 0.75)
 if videos is not None:
     app.include_router(videos.router, prefix=API)
 
@@ -94,7 +97,7 @@ async def start_run(source_id: str = Body(embed=True, min_length=1)):
         raise HTTPException(500, "Could not start tracking") from None
     if info is None:
         raise HTTPException(409, "Another run is active")
-    return info
+    return {**info, "evaluation_ious": THRESHOLDS}
 
 
 @app.post(API + "/runs/{run_id}/stop")
@@ -104,3 +107,46 @@ async def stop_run(run_id: str):
         run.stop_event.set()
         await asyncio.shield(run.task)
     return run.end
+
+
+async def compute_evaluation(run, iou):
+    try:
+        result = await asyncio.to_thread(
+            evaluation.build_evaluation, run, iou, tracking.match_frame
+        )
+        data = jsonable_encoder(result)
+        if data["state"] not in ("ready", "unavailable"):
+            raise ValueError("Expected a terminal evaluation")
+        if data.get("source_id", run.source_id) != run.source_id or data.get("iou", iou) != iou:
+            raise ValueError("Evaluation does not match this request")
+        return dict(data, run_id=run.run_id, source_id=run.source_id, iou=iou)
+    except Exception:
+        log.exception("Evaluation failed for %s at IoU %s", run.run_id, iou)
+        return None
+
+
+@app.get(API + "/runs/{run_id}/evaluation", responses={202: {"description": "Pending"}})
+async def get_evaluation(run_id: str, response: Response, iou: float = 0.50):
+    if iou not in THRESHOLDS:
+        raise HTTPException(422, "Supported IoU thresholds: 0.50 and 0.75")
+    run = lookup(run_id)
+    response.headers["Cache-Control"] = "no-store"
+    base = dict(run_id=run_id, source_id=run.source_id, iou=iou, summary=None,
+                overall=None, by_class=[], series=[])
+    if run.status in ("stopped", "failed"):
+        return dict(base, state="unavailable", reason="Incomplete tracking run")
+
+    if run.status == "completed":
+        if evaluation is None:
+            raise HTTPException(503, "Evaluation builder is not installed")
+        # No await between lookup and insertion on the single event loop.
+        if iou not in run.evaluations:
+            run.evaluations[iou] = asyncio.create_task(compute_evaluation(run, iou))
+        task = run.evaluations[iou]
+        if task.done():
+            result = task.result()
+            if result is None:
+                raise HTTPException(500, "Evaluation failed")
+            return result
+    response.status_code = 202
+    return dict(base, state="pending", reason=None)
