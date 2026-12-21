@@ -42,7 +42,7 @@ export function SnapshotView({ item, clip, layers, onToggle, revision, isCurrent
   revision: number; isCurrent: () => boolean; children: ReactNode
 }) {
   const autoStart = revision > 0
-  const preview = usePreview(item.source_id, autoStart, isCurrent)
+  const preview = usePreview(item, autoStart, isCurrent)
   const { stream, start, playback } = preview
   const { history } = playback
   const snapshot = !autoStart && stream.status === 'idle' ? clip : undefined

@@ -1,9 +1,12 @@
 import { useEffect } from 'react'
+import { apiClient } from '../data/runs'
+import type { VideoItem } from '../data/contracts'
 import { useRun } from '../hooks/useRun'
 import { usePlayback } from '../hooks/usePlayback'
 
-export function usePreview(sourceId: string, autoStart: boolean, isCurrent: () => boolean) {
-  const stream = useRun(sourceId, undefined, isCurrent)
+export function usePreview(item: VideoItem, autoStart: boolean, isCurrent: () => boolean) {
+  const useApi = import.meta.env.VITE_RUN_MODE === 'api' || item.thumbnail_url.startsWith('/api/')
+  const stream = useRun(item.source_id, useApi ? apiClient : undefined, isCurrent)
   const playback = usePlayback(stream)
   const { start: startRun, stop } = stream
   useEffect(() => {

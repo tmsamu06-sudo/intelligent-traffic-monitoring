@@ -35,3 +35,83 @@ export function receive(state: RunState, event: RunEvent): RunState {
 
   return { ...state, frames: new Map(frames).set(i, event) }
 }
+
+async function post(path: string, body?: object) {
+  const response = await fetch('/api/runs' + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: body && JSON.stringify(body),
+  })
+  const data = await response.json()
+  if (!response.ok) {
+    throw new Error(typeof data.detail === 'string' ? data.detail : 'Tracking request failed.')
+  }
+  return data
+}
+
+// A selection remounts the player. Keep the queue outside component state so
+// the next mount waits for the previous stop, including late POST responses.
+let pending = Promise.resolve()
+function enqueue<T>(operation: () => Promise<T>) {
+  const task = pending.then(operation)
+  pending = task.then(() => {}, () => {})
+  return task
+}
+
+async function stop(runId: string) {
+  const end = await post('/' + encodeURIComponent(runId) + '/stop')
+  if (end.run_id !== runId || end.type !== 'end') throw new Error('Unexpected stop response.')
+}
+
+export function startRun(sourceId: string, signal: AbortSignal): Promise<Run> {
+  return enqueue(async () => {
+    signal.throwIfAborted()
+    // Preserve the response ID even when the user switches mid-request.
+    const run: Run = await post('', { source_id: sourceId })
+    if (!run.run_id) throw new Error('Missing tracking run ID.')
+    if (signal.aborted || run.source_id !== sourceId) {
+      await stop(run.run_id)
+      signal.throwIfAborted()
+      throw new Error('Unexpected video in tracking response.')
+    }
+    return run
+  })
+}
+
+export function stopRun(runId: string) {
+  return enqueue(() => stop(runId))
+}
+
+export function subscribe(runId: string, onEvent: (event: RunEvent) => void) {
+  const url = new URL('/api/runs/' + encodeURIComponent(runId) + '/events', location.origin)
+  url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+  const socket = new WebSocket(url)
+  let closed = false
+
+  function disconnect() {
+    closed = true
+    socket.close()
+  }
+
+  function fail() {
+    if (closed) return
+    disconnect()
+    void stopRun(runId).catch(console.error)
+    onEvent({ type: 'end', run_id: runId, status: 'failed', partial: true,
+      error: 'Tracking connection interrupted.' })
+  }
+
+  socket.onmessage = message => {
+    if (closed) return
+    let event: RunEvent
+    try { event = JSON.parse(message.data) } catch { return fail() }
+    if (!event || event.run_id !== runId || !['frame', 'end'].includes(event.type)) return fail()
+    if (event.type === 'end') closed = true
+    onEvent(event)
+  }
+  socket.onerror = fail
+  socket.onclose = fail
+  return disconnect
+}
+
+export const apiClient: RunClient = { startRun, subscribe, stopRun }
