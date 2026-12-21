@@ -1,5 +1,8 @@
 import asyncio
 import logging
+import time
+from contextlib import ExitStack
+from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
 from threading import Event
@@ -88,3 +91,106 @@ class Registry:
                        partial=status != "completed", error=error)
         run.publish(run.end)
         self.active = None
+
+
+def _completion(count, total, stop_event):
+    if count == total:
+        return "completed"
+    if stop_event.is_set() and count < total:
+        return "stopped"
+    raise ValueError(f"Expected {total} frames, got {count}")
+
+
+def run_tracking(run, emit, stop_event):
+    """Run in a worker thread. Only the shared wire representation leaves it."""
+    from . import videos
+
+    convert = getattr(videos, "to_frame_event", None)
+    if convert is None:
+        from .schemas import to_frame_event as convert
+
+    def publish(packet):
+        event = convert(run.run_id, packet)
+        emit(event.model_dump(mode="json") if hasattr(event, "model_dump") else event)
+
+    if run.mode == "replay":
+        count = 0
+        with ExitStack() as resources:
+            packets = iter(videos.iter_saved_frames(run.run_dir))
+            if hasattr(packets, "close"):
+                resources.callback(packets.close)
+            while not stop_event.is_set():
+                packet = next(packets, None)
+                if packet is None:
+                    break
+                publish(packet)
+                count += 1
+        return _completion(count, run.source["total_frames"], stop_event)
+
+    from ai.tracker import tracker, tracking_utils as utils
+    from ai.tracker.evaluation import summarize_tracking_run
+    from ai.tracker.visualization import (
+        draw_frame_status, draw_observations, draw_track_history,
+    )
+
+    settings = utils.validate_settings({"device": tracker.parse_device(run.device)})
+    source = utils.inspect_source(run.source["first_image"], expected_fps=25)
+    for key in ("source_id", "total_frames", "width", "height", "fps"):
+        if run.source[key] != source[key]:
+            raise ValueError(f"Catalog changed: {key}")
+
+    started = time.perf_counter()
+    metadata = utils.build_run_metadata(run.run_dir, source, settings)
+    metadata["execution"]["timing_scope"] = (
+        "Frame reading, tracking and visualization, excluding export and delivery."
+    )
+    utils.write_run_metadata(run.run_dir, metadata)
+    bundle = None
+
+    def finalize(status, error=None):
+        final = deepcopy(metadata)
+        utils.finalize_run_metadata(
+            final, status=status, error=error,
+            processed_frames=bundle["frames_written"] if bundle else 0,
+            elapsed_seconds=time.perf_counter() - started,
+        )
+        utils.write_run_metadata(run.run_dir, final)
+
+    try:
+        if stop_event.is_set():
+            finalize("stopped")
+            return "stopped"
+        with ExitStack() as resources:
+            session = tracker.create_tracking_session(settings)
+            resources.callback(tracker.close_tracking_session, session)
+            bundle = utils.open_output_bundle(run.run_dir, source)
+            resources.callback(utils.close_output_bundle, bundle)
+            packets = tracker.iter_tracking_frames(session, source, stop_requested=stop_event.is_set)
+            resources.callback(packets.close)
+            stats = {"source_fps": source["fps"]}
+            elapsed = 0.0
+            while True:
+                start = time.perf_counter()
+                packet = next(packets, None)
+                if packet is None:
+                    break
+                observations = packet["observations"]
+                annotated = draw_observations(packet["frame_bgr"], observations)
+                draw_track_history(annotated, session["history"], observations)
+                draw_frame_status(annotated, packet, stats)
+                seconds = time.perf_counter() - start
+                packet["processing_ms"] = seconds * 1000
+                elapsed += seconds
+                utils.append_frame_outputs(bundle, packet, annotated)
+                if elapsed > 0:
+                    stats["processing_fps"] = bundle["frames_written"] / elapsed
+                publish(packet)
+
+        status = _completion(bundle["frames_written"], source["total_frames"], stop_event)
+        finalize(status)
+        if status == "completed":
+            summarize_tracking_run(run.run_dir)
+        return status
+    except Exception as exc:
+        finalize("failed", f"{type(exc).__name__}: {exc}")
+        raise

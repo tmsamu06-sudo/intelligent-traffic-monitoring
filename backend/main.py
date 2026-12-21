@@ -35,6 +35,8 @@ registry = tracking.Registry()
 
 @asynccontextmanager
 async def lifespan(app):
+    if videos is not None and DEMO_RUN is None:
+        await asyncio.to_thread(import_module, "ai.tracker.tracking_utils")
     yield
     if registry.active:
         registry.active.stop_event.set()
@@ -44,6 +46,7 @@ async def lifespan(app):
 app = FastAPI(title="Traffic Monitor", lifespan=lifespan)
 app.state.demo_run = DEMO_RUN
 app.state.device = DEVICE
+schemas = optional_module("schemas")
 videos = optional_module("videos")
 if videos is not None:
     app.include_router(videos.router, prefix=API)
@@ -78,14 +81,24 @@ async def start_run(source_id: str = Body(embed=True, min_length=1)):
         raise HTTPException(409, source.get("reason") or "Missing frames")
     if DEMO_RUN is None and source["split"] != "test":
         raise HTTPException(404, "Unknown test video")
-    worker = getattr(tracking, "run_tracking", None)
-    if worker is None:
-        raise HTTPException(503, "Tracker integration is not installed")
+    if not hasattr(videos, "to_frame_event") and not hasattr(schemas, "to_frame_event"):
+        raise HTTPException(503, "Frame adapter is not installed")
+    if DEMO_RUN and not hasattr(videos, "iter_saved_frames"):
+        raise HTTPException(503, "Replay reader is not installed")
     try:
-        info = await registry.start(source, DEMO_RUN, DEVICE, worker)
+        info = await registry.start(source, DEMO_RUN, DEVICE, tracking.run_tracking)
     except Exception:
         log.exception("Could not start tracking")
         raise HTTPException(500, "Could not start tracking") from None
     if info is None:
         raise HTTPException(409, "Another run is active")
     return info
+
+
+@app.post(API + "/runs/{run_id}/stop")
+async def stop_run(run_id: str):
+    run = lookup(run_id)
+    if not run.end:
+        run.stop_event.set()
+        await asyncio.shield(run.task)
+    return run.end
