@@ -5,7 +5,6 @@ export type PreviewItem = VideoItem & { snapshot?: Snapshot }
 
 async function readList(path: string, signal: AbortSignal) {
   const response = await fetch(path, { signal })
-  // Vite serves the SPA shell for unknown paths.
   if (response.status === 404 || (response.ok && response.headers.get('content-type')?.includes('text/html'))) return null
   if (!response.ok) throw new Error('Library request failed')
   const data = await response.json()
@@ -13,7 +12,6 @@ async function readList(path: string, signal: AbortSignal) {
   return data
 }
 
-// Temporary adapter for local validation runs while the shared catalog is being built.
 export async function listVideos(signal: AbortSignal): Promise<PreviewItem[]> {
   const catalog = await readList('/demo/catalog.json', signal)
   if (catalog) return catalog
