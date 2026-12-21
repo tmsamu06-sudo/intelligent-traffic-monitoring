@@ -3,8 +3,17 @@ import type { Frame } from '../data/contracts'
 import { useRun } from '../hooks/useRun'
 
 // Temporary consumer for the preview. Receiving frames never moves a paused cursor.
-export function usePreview(sourceId: string) {
-  const stream = useRun(sourceId)
+export function usePreview(sourceId: string, autoStart: boolean, isCurrent: () => boolean) {
+  const stream = useRun(sourceId, undefined, isCurrent)
+  const startRun = stream.start
+  useEffect(() => {
+    if (!autoStart) return
+    // Skip the discarded mount in React Strict Mode.
+    let cancelled = false
+    queueMicrotask(() => { if (!cancelled) void startRun() })
+    return () => { cancelled = true }
+  }, [autoStart, startRun])
+
   const [paused, setPaused] = useState(false)
   const [shown, setShown] = useState<Frame | null>(null)
   const [imageError, setImageError] = useState(false)

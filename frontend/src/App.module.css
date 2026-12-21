@@ -62,7 +62,7 @@ button.row { min-height: 44px; }
 .list span { display: block; position: relative; margin-bottom: 10px; }
 .list img { border-radius: 7px; }
 .list time { position: absolute; right: 6px; bottom: 6px; padding: 3px 6px; color: white; background: #101828cc; border-radius: 4px; font-size: 14px; }
-.list button[aria-pressed=true] img, .list button:hover img { outline: 3px solid var(--blue); outline-offset: 1px; }
+.list button[aria-pressed=true] img, .list button:enabled:hover img { outline: 3px solid var(--blue); outline-offset: 1px; }
 .summary { grid-template-columns: 2fr 1fr; gap: 32px; }
 .summary .row { min-height: 46px; }
 .summary .plot { height: 174px; }
@@ -99,3 +99,7 @@ section:last-child { min-height: calc(100svh - var(--bar)); }
   .controls button { padding: 0 12px; }
   .status { order: 3; width: 100%; }
 }
+
+.placeholder { aspect-ratio: 16/9; background: #101828; color: white; display: grid; place-items: center; }
+.list button:disabled { cursor: not-allowed; opacity: .65; }
+.list small { display: block; margin: 4px 0; }

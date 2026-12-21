@@ -1,5 +1,6 @@
+import { useEffect } from 'react'
 import { usePreview } from './usePreview'
-import type { Layers, Summary } from '../data/contracts'
+import type { Layers, Summary, VideoItem } from '../data/contracts'
 import s from '../App.module.css'
 
 type Track = { frame: number; id: number | null; box: number[]; label: string; score: number }
@@ -33,15 +34,25 @@ function Chart({ counts }: { counts: number[] }) {
 const controls = { boxes: 'Bounding boxes', labels: 'ID labels', trails: 'Trails' }
 const colors = ['#49eab1', '#fd75ce', '#53cafa', '#517aff', '#fbe43a', '#cd95ff', '#ff935d']
 
-export function SnapshotView({clip, layers, onToggle}: {
-  clip: Snapshot; layers: Layers; onToggle: (key: keyof Layers) => void
+export function SnapshotView({ item, clip, layers, onToggle, revision, isCurrent, onFinished }: {
+  item: VideoItem; clip?: Snapshot; layers: Layers; onToggle: (key: keyof Layers) => void
+  revision: number; isCurrent: () => boolean; onFinished: (value: number | null) => void
 }) {
-  const { stream, start, paused, togglePause, shown, error } = usePreview(clip.id)
+  const autoStart = revision > 0
+  const { stream, start, paused, togglePause, shown, error } = usePreview(item.source_id, autoStart, isCurrent)
+  const snapshot = !autoStart && stream.status === 'idle' ? clip : undefined
+  const complete = stream.status === 'completed' && shown?.frame_index === stream.run?.total_frames
+  useEffect(() => {
+    if (isCurrent()) onFinished(snapshot || complete ? revision : null)
+  }, [snapshot, complete, revision, isCurrent, onFinished])
+
+  const size = stream.run ?? snapshot
+  const image = shown?.image_url ?? snapshot?.image
   const active = stream.status === 'starting' || stream.status === 'running'
   const canPause = !!shown && (active || stream.status === 'completed') &&
     shown.frame_index < (stream.run?.total_frames ?? 0)
-  const index = shown?.frame_index ?? 30
-  const timestamp = shown?.timestamp_s ?? 29 / clip.fps
+  const index = shown?.frame_index ?? (snapshot ? 30 : 0)
+  const timestamp = shown?.timestamp_s ?? (snapshot ? 29 / snapshot.fps : 0)
   const recent: Track[] = []
   const counts: number[] = []
   if (shown) {
@@ -55,14 +66,15 @@ export function SnapshotView({clip, layers, onToggle}: {
       }
     }
   }
-  const tracks = shown ? recent : clip.tracks
+  const tracks = shown ? recent : snapshot?.tracks ?? []
   const visible = tracks.filter(track => track.frame === index)
   const labels: [number, number][] = []
   function placeLabel(x: number, y: number) {
-    const left = Math.min(x, clip.width - 96)
-    for (let step = 0; step <= Math.ceil(clip.height / 23); step++) {
+    if (!size) return
+    const left = Math.min(x, size.width - 96)
+    for (let step = 0; step <= Math.ceil(size.height / 23); step++) {
       for (const top of [y - 21 - step * 23, y + step * 23]) {
-        if (top < 0 || top + 21 > clip.height) continue
+        if (top < 0 || top + 21 > size.height) continue
         if (labels.some(([a, b]) => Math.abs(a - left) < 98 && Math.abs(b - top) < 23)) continue
         labels.push([left, top])
         return 'translate(' + left + ' ' + top + ')'
@@ -73,8 +85,9 @@ export function SnapshotView({clip, layers, onToggle}: {
   return <div className={s.workspace}>
     <figure className={s.player}>
       <div className={s.stage}>
-        <img src={shown?.image_url ?? clip.image} alt={`Traffic in ${clip.id}, frame ${index}`} />
-        <svg viewBox={`0 0 ${clip.width} ${clip.height}`} aria-hidden="true">
+        {image && size ? <>
+        <img src={image} alt={`Traffic in ${item.source_id}, frame ${index}`} />
+        <svg viewBox={`0 0 ${size.width} ${size.height}`} aria-hidden="true">
           {visible.map(({id, box: [x,y,right,bottom], label, score}, position) => {
             const color = id === null ? '#ddd' : colors[id % colors.length]
             const points = tracks.filter(t => t.id === id)
@@ -90,19 +103,23 @@ export function SnapshotView({clip, layers, onToggle}: {
             </g>
           })}
         </svg>
+        </> : <div className={s.placeholder} role="status">
+          {error ? 'Replay unavailable' : stream.status === 'stopped' ? 'Stopped'
+            : active || autoStart ? 'Loading replay…' : 'Ready to play'}
+        </div>}
       </div>
       <figcaption className={s.controls}>
         {canPause && !error && <button type="button" onClick={togglePause}>
           {paused ? 'Resume' : 'Pause'}
         </button>}
-        {active
+        {!item.available ? <span>{item.reason}</span> : active || (autoStart && stream.status === 'idle')
           ? <button type="button" onClick={stream.stop}>Stop</button>
           : <button type="button" onClick={start}>
               {error ? 'Retry' : stream.status === 'idle' ? 'Start replay' : 'Replay'}
             </button>}
         {error ? <span role="alert">{error}</span> : <>
           <span className={s.status} role="status">
-            {stream.status === 'idle' ? 'Validation snapshot' :
+            {stream.status === 'idle' ? (snapshot ? 'Validation snapshot' : 'Preparing replay') :
               stream.status === 'starting' ? 'Loading replay…' :
               stream.status === 'running' ? 'Receiving' :
               stream.status === 'completed' ? 'Received' : 'Stopped'}
@@ -113,13 +130,13 @@ export function SnapshotView({clip, layers, onToggle}: {
       </figcaption>
     </figure>
     <aside className={s.panel}>
-      <h1>{clip.id}</h1>
+      <h1>{item.source_id}</h1>
       <p>YOLO11n + ByteTrack · V0</p>
       <div className={s.count}><strong>{String(shown?.tracked_count ?? visible.length).padStart(2, '0')}</strong>Active tracks</div>
-      <Chart counts={shown ? counts : clip.counts.slice(0,30)}/>
+      <Chart counts={shown ? counts : snapshot?.counts.slice(0,30) ?? []}/>
       <div className={s.times}><span>0.00 s</span><span>{timestamp.toFixed(2)} s</span></div>
-      <div className={s.row}>Frame <span>{index} / {stream.run?.total_frames ?? clip.counts.length}</span></div>
-      <div className={s.row}>Source FPS <span>{clip.fps}</span></div>
+      <div className={s.row}>Frame <span>{index} / {stream.run?.total_frames ?? item.total_frames}</span></div>
+      <div className={s.row}>Source FPS <span>{stream.run?.fps ?? item.fps}</span></div>
       {(Object.keys(controls) as (keyof Layers)[]).map(key =>
         <button className={s.row} type="button" key={key} role="switch" aria-checked={layers[key]} onClick={() => onToggle(key)}>
           {controls[key]}<i/>
