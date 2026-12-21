@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import type { ReactNode } from 'react'
+import { EvaluationSection } from '../evaluation/EvaluationSection'
+import { navigateTo, useEvaluationScroll } from '../hooks/useEvaluation'
 import { TrackingPanel } from '../tracking/TrackingPanel'
-import { CountChart } from './CountChart'
 import { Player } from '../player/Player'
 import { usePreview } from './usePreview'
 import type { Layers, SeriesPoint, Summary, VideoItem } from '../data/contracts'
@@ -35,49 +36,46 @@ function panelStatus({ stream, playback }: ReturnType<typeof usePreview>, previe
   return 'Playing'
 }
 
-export function SnapshotView({ item, clip, layers, onToggle, revision, isCurrent, onFinished }: {
+export function SnapshotView({ item, clip, layers, onToggle, revision, isCurrent, children }: {
   item: VideoItem; clip?: Snapshot; layers: Layers; onToggle: (key: keyof Layers) => void
-  revision: number; isCurrent: () => boolean; onFinished: (value: number | null) => void
+  revision: number; isCurrent: () => boolean; children: ReactNode
 }) {
   const autoStart = revision > 0
   const preview = usePreview(item.source_id, autoStart, isCurrent)
   const { stream, start, playback } = preview
-  const { shown, history } = playback
+  const { history } = playback
   const snapshot = !autoStart && stream.status === 'idle' ? clip : undefined
-  const complete = stream.status === 'completed' && shown?.frame_index === stream.run?.total_frames
-  useEffect(() => {
-    if (isCurrent()) onFinished(snapshot || complete ? revision : null)
-  }, [snapshot, complete, revision, isCurrent, onFinished])
-
   const { run } = stream
+  const completed = stream.status === 'completed' ? run : null
+  useEvaluationScroll(completed?.run_id, playback.ended && !playback.imageError, isCurrent)
+
+  function replay() {
+    playback.reset()
+    navigateTo('tracking')
+  }
+
   const points = snapshot ? snapshotPoints(snapshot, 30)
     : history.map(({ frame_index, timestamp_s, tracked_count }) => ({
       frame_index, timestamp_s, tracked_count, gt_count: null,
     }))
-  return <div className={s.workspace}>
-    <Player item={item} snapshot={snapshot} stream={stream} playback={playback}
-      layers={layers} start={start} stop={stream.stop}/>
-    <TrackingPanel sourceId={run?.source_id ?? item.source_id}
-      status={panelStatus(preview, !!snapshot, autoStart)}
-      model={run ? [run.model_name, run.tracker_name].join(' + ') : 'YOLO11n + ByteTrack'}
-      points={points} totalFrames={run?.total_frames ?? item.total_frames}
-      fps={run?.fps ?? item.fps} layers={layers} onToggle={onToggle}/>
-  </div>
-}
-
-export function RunSummary({clip}: {clip: Snapshot}) {
-  const summary = clip.summary
-  return <div className={s.summary}>
-    <div>
-      <h3>Tracked objects per frame</h3>
-      <CountChart points={snapshotPoints(clip)} mode="evaluation"/>
-    </div>
-    <div>
-      <h3>Run summary</h3>
-      <div className={s.row}>Distinct track IDs <b>{summary.distinct_track_ids}</b></div>
-      <div className={s.row}>Peak active tracks <b>{summary.max_simultaneous_tracks}</b></div>
-      <div className={s.row}>Tracked boxes <b>{summary.tracked_observations.toLocaleString('en-US')}</b></div>
-      <div className={s.row}>Mean frame time <b>{summary.average_processing_ms == null ? '—' : summary.average_processing_ms.toFixed(1)+' ms'}</b></div>
-    </div>
-  </div>
+  return <>
+    <section id="tracking" aria-label="Tracking" className={s.workspace}>
+      <Player item={item} snapshot={snapshot} stream={stream} playback={playback}
+        layers={layers} start={completed ? playback.reset : start} stop={stream.stop}/>
+      <TrackingPanel sourceId={run?.source_id ?? item.source_id}
+        status={panelStatus(preview, !!snapshot, autoStart)}
+        model={run ? [run.model_name, run.tracker_name].join(' + ') : 'YOLO11n + ByteTrack'}
+        points={points} totalFrames={run?.total_frames ?? item.total_frames}
+        fps={run?.fps ?? item.fps} layers={layers} onToggle={onToggle}/>
+    </section>
+    {children}
+    <section id="evaluation" aria-labelledby="evaluation-title">
+      {completed ? <EvaluationSection key={completed.run_id} run={completed} frames={stream.frames}
+        thumbnail={item.thumbnail_url} replay={replay} summary={clip?.summary}/> : <>
+        <h2 id="evaluation-title">Evaluation <small>{item.source_id}</small></h2>
+        <p>{stream.status === 'stopped' || stream.status === 'failed'
+          ? 'No evaluation for an incomplete run.' : 'Results will appear when processing finishes.'}</p>
+      </>}
+    </section>
+  </>
 }

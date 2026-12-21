@@ -17,6 +17,7 @@ export interface Run {
   total_frames: number
   model_name: string
   tracker_name: string
+  evaluation_ious?: number[]
   mode?: 'live' | 'replay'
 }
 

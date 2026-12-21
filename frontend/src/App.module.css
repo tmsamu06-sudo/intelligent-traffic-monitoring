@@ -70,6 +70,7 @@ button.row { min-height: 44px; }
 .list time { position: absolute; right: 6px; bottom: 6px; padding: 3px 6px; color: white; background: #101828cc; border-radius: 4px; font-size: 14px; }
 .list button[aria-pressed=true] img, .list button:enabled:hover img { outline: 3px solid var(--blue); outline-offset: 1px; }
 .summary { grid-template-columns: 2fr 1fr; gap: 32px; }
+.summary > div { min-width: 0; }
 .summary .row { min-height: 46px; }
 .summary .plot { height: 174px; }
 h3 { font-size: 22px; margin-bottom: 16px; }
