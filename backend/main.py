@@ -1,11 +1,21 @@
+"""Traffic Monitor, one process per tracking device.
+
+From the repository root in the tracker environment:
+    python -m pip install -r backend/requirements.txt
+    python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --workers 1
+
+Use TRACKING_DEVICE=0 for CUDA, mps on Apple Silicon or cpu for CPU inference.
+Set DEMO_RUN to a completed export directory before starting for read-only replay.
+The Vite player selects the API for /api/ thumbnails or VITE_RUN_MODE=api.
+"""
+
 import asyncio
 import logging
 import os
 import sys
+from contextlib import asynccontextmanager
 from importlib import import_module
 from pathlib import Path
-
-from contextlib import asynccontextmanager
 
 from fastapi import Body, FastAPI, HTTPException, Response
 from fastapi.encoders import jsonable_encoder
@@ -38,10 +48,16 @@ registry = tracking.Registry()
 async def lifespan(app):
     if videos is not None and DEMO_RUN is None:
         await asyncio.to_thread(import_module, "ai.tracker.tracking_utils")
-    yield
-    if registry.active:
-        registry.active.stop_event.set()
-        await asyncio.shield(registry.active.task)
+    try:
+        yield
+    finally:
+        active = registry.active
+        if active:
+            active.stop_event.set()
+            await asyncio.shield(active.task)
+        jobs = [task for run in registry.runs.values() for task in run.evaluations.values()]
+        if jobs:
+            await asyncio.gather(*jobs, return_exceptions=True)
 
 
 app = FastAPI(title="Traffic Monitor", lifespan=lifespan)
@@ -56,6 +72,21 @@ THRESHOLDS = (0.50, 0.75)
 if videos is not None:
     app.include_router(videos.router, prefix=API)
 
+mode = "Saved replay" if DEMO_RUN else f"Live tracking (test split, device {DEVICE})"
+app.description = f"""**{mode}**
+
+Start a run, then subscribe to **WS** `{API}/runs/{{run_id}}/events` on this host.
+The Vite proxy forwards HTTP and WebSocket requests to `http://127.0.0.1:8000`.
+Each subscriber receives the frames from index 1 and one terminal event.
+Wait for the stop response before switching. Pausing only affects playback.
+
+Evaluation uses IoU 0.50 or 0.75. Poll again on HTTP 202.
+"""
+missing = [name for name, module in (("videos", videos), ("schemas", schemas),
+                                    ("evaluation", evaluation)) if module is None]
+if missing:
+    app.description += "\n**Missing shared modules:** " + ", ".join(missing)
+
 
 def lookup(run_id):
     run = registry.runs.get(run_id)
@@ -64,7 +95,12 @@ def lookup(run_id):
     return run
 
 
-@app.post(API + "/runs", status_code=201)
+@app.post(
+    API + "/runs", status_code=201,
+    responses={404: {"description": "Unknown video"},
+               409: {"description": "Missing frames or another run is active"},
+               503: {"description": "Shared video integration is unavailable"}},
+)
 async def start_run(source_id: str = Body(embed=True, min_length=1)):
     if videos is None:
         raise HTTPException(503, "Video catalog is not installed")
@@ -100,7 +136,7 @@ async def start_run(source_id: str = Body(embed=True, min_length=1)):
     return {**info, "evaluation_ious": THRESHOLDS}
 
 
-@app.post(API + "/runs/{run_id}/stop")
+@app.post(API + "/runs/{run_id}/stop", response_model=getattr(schemas, "EndEvent", None))
 async def stop_run(run_id: str):
     run = lookup(run_id)
     if not run.end:
@@ -125,7 +161,12 @@ async def compute_evaluation(run, iou):
         return None
 
 
-@app.get(API + "/runs/{run_id}/evaluation", responses={202: {"description": "Pending"}})
+@app.get(
+    API + "/runs/{run_id}/evaluation",
+    response_model=getattr(schemas, "EvaluationResponse", None),
+    responses={202: {"description": "Pending"},
+               503: {"description": "Shared evaluation builder is unavailable"}},
+)
 async def get_evaluation(run_id: str, response: Response, iou: float = 0.50):
     if iou not in THRESHOLDS:
         raise HTTPException(422, "Supported IoU thresholds: 0.50 and 0.75")
