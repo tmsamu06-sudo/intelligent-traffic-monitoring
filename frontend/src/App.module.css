@@ -1,17 +1,4 @@
-:root {
-  font-family: 'Inter Variable', Arial, sans-serif;
-  color: #101828;
-  font-variant-numeric: tabular-nums;
-  --blue: #2458f5;
-  --rule: #d8dee8;
-  --side: clamp(16px,2vw,44px);
-  --bar: 68px;
-}
-* { box-sizing: border-box; }
-body, figure, h1, h2, h3, p { margin: 0; }
-button { font: inherit; background: none; color: inherit; border: 0; padding: 0; cursor: pointer; }
-:focus-visible { outline: 3px solid var(--blue); outline-offset: 4px; }
-.bar, .brand, .bar nav, .row, .times, .count, figcaption { display: flex; align-items: center; }
+.bar, .brand, .bar nav, .row, .count, figcaption { display: flex; align-items: center; }
 .bar {
   position: sticky; top: 0; z-index: 2; background: white; height: var(--bar);
   padding: 0 var(--side); border-bottom: 1px solid var(--rule); gap: 3vw;
@@ -30,9 +17,7 @@ button { font: inherit; background: none; color: inherit; border: 0; padding: 0;
 main { margin: auto; padding: 0 var(--side); max-width: 1780px; }
 section { padding: 24px 0; scroll-margin-top: var(--bar); }
 section + section { border-top: 1px solid var(--rule); }
-.workspace, .summary { display: grid; grid-template-columns: 2.42fr minmax(300px,1fr); gap: 16px; }
 .panel { border-radius: 12px; border: 1px solid #c8d0de; overflow: hidden; }
-.list img { display: block; width: 100%; aspect-ratio: 16/9; }
 figcaption { padding: 16px 20px; font-weight: 600; }
 figcaption span { color: #475467; font-weight: 450; }
 .panel { padding: clamp(14px,1.25vw,24px); display: flex; flex-direction: column; }
@@ -43,32 +28,17 @@ h2 small { margin-left: 10px; font-size: .61em; color: #475467; font-weight: 450
 p { margin-top: 6px; color: #475467; }
 .count { margin: 14px 0; border-top: 1px solid var(--rule); padding-top: 12px; gap: 16px; color: #475467; }
 .count strong { color: #101828; font-size: clamp(40px,4vw,72px); line-height: 1; letter-spacing: -.06em; }
-.plot { width: 100%; height: clamp(68px,7vw,148px); color: var(--blue); background:
-  linear-gradient(to bottom, var(--rule) 1px, transparent 1px) 0 0 / 100% 25%,
-  linear-gradient(to right,var(--rule) 1px,transparent 1px) 0 0/16.66% 100%; }
-.times, .row, figcaption { justify-content: space-between; }
-.times { margin: 6px 0 14px; color: #475467; font-size: 13px; }
+.row, figcaption { justify-content: space-between; }
 .row { width: 100%; flex: 1; min-height: 39px; border-top: 1px solid var(--rule); font-size: clamp(15px,1.2vw,19px); }
 button.row { min-height: 44px; }
 .row i { width: 46px; background: #98a2b3; border-radius: 24px; padding: 3px; }
 .row i::after { display: block; content: ''; background: white; border-radius: 50%; width: 18px; height: 18px; }
 .row[aria-checked=true] i { background: var(--blue); }
 .row[aria-checked=true] i::after { transform: translateX(22px); }
-.list { display: grid; grid-template-columns: repeat(5,1fr); gap: 16px; }
-.list button { text-align: left; font-weight: 550; }
-.list span { display: block; position: relative; margin-bottom: 10px; }
-.list img { border-radius: 7px; }
-.list time { position: absolute; right: 6px; bottom: 6px; padding: 3px 6px; color: white; background: #101828cc; border-radius: 4px; font-size: 14px; }
-.list button[aria-pressed=true] img, .list button:enabled:hover img { outline: 3px solid var(--blue); outline-offset: 1px; }
-.summary { grid-template-columns: 2fr 1fr; gap: 32px; }
-.summary .row { min-height: 46px; }
-.summary .plot { height: 174px; }
 h3 { font-size: 22px; margin-bottom: 16px; }
 section:last-child { min-height: calc(100svh - var(--bar)); }
 .empty { padding: 8vw 0; }
 @media (max-width: 900px) {
-  .workspace, .summary { grid-template-columns: 1fr; }
-  .list { grid-template-columns: repeat(3,1fr); }
   .dataset { display: none; }
   .bar { justify-content: space-between; }
 }
@@ -76,11 +46,11 @@ section:last-child { min-height: calc(100svh - var(--bar)); }
   :root { --bar: 98px; }
   .bar { flex-direction: column; gap: 0; padding-top: 12px; }
   .bar nav { width: 100%; justify-content: space-around; }
-  .list { grid-template-columns: repeat(2,1fr); }
   section { padding: 16px 0; }
   figcaption { padding: 12px; font-size: 13px; }
   h2 small { display: block; margin: 5px 0 0; }
 }
 
-.list button:disabled { cursor: not-allowed; opacity: .65; }
-.list small { display: block; margin: 4px 0; }
+@media(min-width:901px) {
+  .bar { display: grid; grid-template-columns: 1fr auto 1fr; }
+}

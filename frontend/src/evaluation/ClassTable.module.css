@@ -1,0 +1,11 @@
+.scroll { overflow-x: auto; border-top: 1px solid var(--rule); margin-top: 20px; }
+.scroll table { width: 100%; min-width: 760px; border-collapse: collapse; text-align: right; }
+.scroll caption { text-align: left; font-size: 24px; font-weight: 750; padding: 18px 0; letter-spacing: -.035em; }
+.scroll :is(td,th) { padding: 11px 16px; border-bottom: 1px solid var(--rule); }
+.scroll th { font-weight: 550; }
+.scroll thead { background: #eef1f6; }
+.scroll th:first-child, .scroll th:last-child { text-align: left; }
+.scroll td:last-child { width: 29%; }
+.score { display: grid; grid-template-columns: 1fr 68px; align-items: center; }
+.score span { grid-column: 1; background: #e2eaff; height: 10px; border-radius: 4px; overflow: hidden; }
+.score i { display: block; height: 100%; background: var(--blue); }

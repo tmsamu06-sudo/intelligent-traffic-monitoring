@@ -1,5 +1,5 @@
 import type { VideoItem } from '../data/contracts'
-import type { Snapshot } from './SnapshotView'
+import type { Snapshot } from '../preview/SnapshotView'
 
 export type PreviewItem = VideoItem & { snapshot?: Snapshot }
 
@@ -13,7 +13,6 @@ async function readList(path: string, signal: AbortSignal) {
   return data
 }
 
-// Temporary adapter for local validation runs while the shared catalog is being built.
 export async function listVideos(signal: AbortSignal): Promise<PreviewItem[]> {
   const catalog = await readList('/demo/catalog.json', signal)
   if (catalog) return catalog

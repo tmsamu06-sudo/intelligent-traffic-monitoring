@@ -1,0 +1,15 @@
+:root {
+  font-family: 'Inter Variable', Arial, sans-serif;
+  background: var(--paper); color: var(--ink);
+  --paper: #fff;
+  --ink: #101828;
+  font-variant-numeric: tabular-nums;
+  --blue: #2458f5;
+  --rule: #d8dee8;
+  --side: clamp(16px,2vw,44px);
+  --bar: 68px;
+}
+* { box-sizing: border-box; }
+body, figure, h1, h2, h3, p { margin: 0; }
+button { font: inherit; background: none; color: inherit; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 4px; }
