@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { Layers, Section } from './data/contracts'
-import { SnapshotView, RunSummary, type Snapshot, duration } from './preview/SnapshotView'
+import { SnapshotView, RunSummary } from './preview/SnapshotView'
+import { useVideoSelection } from './hooks/useVideoSelection'
+import { VideoLibrary } from './preview/VideoLibrary'
 import styles from './App.module.css'
 
 const sections = ['tracking', 'library', 'evaluation'] as const
@@ -11,21 +13,9 @@ function currentSection(): Section {
 
 export default function App() {
   const [active, setActive] = useState<Section>(currentSection)
-  const [samples, setSamples] = useState<Snapshot[]>([])
-  const [loading, setLoading] = useState(true)
-  const [selected, setSelected] = useState(0)
+  const { items, selected, selection, loading, error, select, retry } = useVideoSelection()
+  const [finished, setFinished] = useState<number | null>(0)
   const [layers, setLayers] = useState<Layers>({ boxes: true, labels: true, trails: true })
-  const clip = samples[selected]
-
-  useEffect(() => {
-    const controller = new AbortController()
-    fetch('/snapshots/index.json', { signal: controller.signal })
-      .then(response => response.json())
-      .then(data => { if (Array.isArray(data)) setSamples(data) })
-      .catch(() => { if (!controller.signal.aborted) setSamples([]) })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
-    return () => controller.abort()
-  }, [])
 
   useEffect(() => {
     const followHash = () => {
@@ -47,11 +37,6 @@ export default function App() {
     }
   }, [loading])
 
-  const onNavigate = (section: Section) => {
-    if (location.hash === '#' + section) document.getElementById(section)?.scrollIntoView()
-    else location.hash = section
-  }
-
   return (
     <>
       <header className={styles.bar}>
@@ -69,25 +54,23 @@ export default function App() {
       </header>
       <main>
         <section id="tracking" aria-label="Tracking">
-          {clip ? <SnapshotView key={clip.id} clip={clip} layers={layers} onToggle={key =>
-            setLayers(prev => ({ ...prev, [key]: !prev[key] }))} />
+          {selected ? <SnapshotView key={selection.revision} item={selected} clip={selected.snapshot}
+            revision={selection.revision} isCurrent={selection.isCurrent} onFinished={setFinished}
+            layers={layers} onToggle={key => setLayers(prev => ({ ...prev, [key]: !prev[key] }))} />
             : <div className={styles.empty}><h1>Tracking</h1>
-              {loading ? 'Loading snapshots…' : <>Run <code>python scripts/snapshots.py</code> with local validation data, then reload.</>}
+              {loading ? 'Loading videos…' : 'No playable video available.'}
             </div>}
         </section>
         <section id="library" aria-labelledby="library-title">
-          <h2 id="library-title">Video library <small>{samples.length} validation snapshots</small></h2>
-          <div className={styles.list}>
-            {samples.map((item, i) => <button type="button" key={item.id}
-              aria-pressed={i === selected} onClick={() => { setSelected(i); onNavigate('tracking') }}>
-              <span><img src={item.image} alt="" /><time>{duration(item)}</time></span>
-              {item.id}
-            </button>)}
-          </div>
+          <h2 id="library-title">Video library <small>{items.length} videos</small></h2>
+          <VideoLibrary items={items} selectedId={selected?.source_id} onSelect={select}
+            loading={loading} error={error} onRetry={retry} />
         </section>
         <section id="evaluation" aria-labelledby="evaluation-title">
-          <h2 id="evaluation-title">Evaluation <small>{clip?.id}</small></h2>
-          {clip ? <RunSummary clip={clip} /> : <p>Select a validation snapshot to see its run summary.</p>}
+          <h2 id="evaluation-title">Evaluation <small>{selected?.source_id}</small></h2>
+          {selected?.snapshot && finished === selection.revision
+            ? <RunSummary clip={selected.snapshot} />
+            : <p>{selected?.snapshot ? 'Summary available after playback.' : 'No saved summary available.'}</p>}
         </section>
       </main>
     </>

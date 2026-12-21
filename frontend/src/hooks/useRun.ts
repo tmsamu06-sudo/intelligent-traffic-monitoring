@@ -8,7 +8,9 @@ interface Attempt {
   unsubscribe?: () => void
 }
 
-export function useRun(sourceId: string, client: RunClient = demoClient) {
+const alwaysCurrent = () => true
+
+export function useRun(sourceId: string, client: RunClient = demoClient, isCurrent = alwaysCurrent) {
   const [state, setState] = useState<RunState>(initialRun)
   const current = useRef<Attempt | null>(null)
 
@@ -27,20 +29,21 @@ export function useRun(sourceId: string, client: RunClient = demoClient) {
   }, [release, sourceId])
 
   const start = useCallback(async () => {
+    if (!isCurrent()) return
     release()
     const attempt: Attempt = { controller: new AbortController() }
     current.current = attempt
     setState({ ...initialRun, status: 'starting' })
     try {
       const run = await client.startRun(sourceId, attempt.controller.signal)
-      if (current.current !== attempt) {
+      if (!isCurrent() || current.current !== attempt) {
         await client.stopRun(run.run_id)
         return
       }
       attempt.runId = run.run_id
       setState({ ...initialRun, run, status: 'running' })
       const unsubscribe = client.subscribe(run.run_id, event => {
-        if (current.current !== attempt || event.run_id !== run.run_id) return
+        if (!isCurrent() || current.current !== attempt || event.run_id !== run.run_id) return
         setState(previous => receive(previous, event))
         if (event.type === 'end') {
           current.current = null
@@ -51,12 +54,12 @@ export function useRun(sourceId: string, client: RunClient = demoClient) {
       if (current.current === attempt) attempt.unsubscribe = unsubscribe
       else unsubscribe()
     } catch (error) {
-      if (current.current !== attempt) return
+      if (!isCurrent() || current.current !== attempt) return
       release()
       setState(previous => ({ ...previous, status: 'failed',
         error: error instanceof Error ? error.message : 'Could not start tracking.' }))
     }
-  }, [client, release, sourceId])
+  }, [client, release, sourceId, isCurrent])
 
   const stop = useCallback(async () => {
     const attempt = current.current
@@ -69,11 +72,11 @@ export function useRun(sourceId: string, client: RunClient = demoClient) {
     try {
       await client.stopRun(attempt.runId)
     } catch {
-      if (current.current !== attempt) return
+      if (!isCurrent() || current.current !== attempt) return
       release()
       setState(previous => ({ ...previous, status: 'failed', error: 'Could not stop the run.' }))
     }
-  }, [client, release])
+  }, [client, release, isCurrent])
 
   return { ...state, start, stop, retry: start }
 }
