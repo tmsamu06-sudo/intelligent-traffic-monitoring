@@ -10,7 +10,13 @@ async def send_events(socket, run):
     while True:
         while index < len(run.messages):
             event = run.messages[index]
-            await socket.send_json(event)
+            if event["type"] == "frame":
+                _, path = run.source["frame_files"][event["frame_index"] - 1]
+                jpeg = await asyncio.to_thread(path.read_bytes)
+                await socket.send_json({**event, "image_transport": "websocket"})
+                await socket.send_bytes(jpeg)
+            else:
+                await socket.send_json(event)
             index += 1
             if event["type"] == "end":
                 await socket.close()

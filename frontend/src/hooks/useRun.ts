@@ -22,8 +22,11 @@ export function useRun(
 ) {
   const [state, setState] = useState<RunState>(initialRun);
   const current = useRef<Attempt | null>(null);
+  const frameUrls = useRef(new Set<string>());
 
   const release = useCallback(() => {
+    for (const url of frameUrls.current) URL.revokeObjectURL(url);
+    frameUrls.current.clear();
     const previous = current.current;
     current.current = null;
     if (!previous) return;
@@ -53,6 +56,13 @@ export function useRun(
       attempt.runId = run.run_id;
       setState({ ...initialRun, run, status: "running" });
       const unsubscribe = client.subscribe(run.run_id, (event) => {
+        if (event.type === "frame" && event.image_url.startsWith("blob:")) {
+          if (!isCurrent() || current.current !== attempt) {
+            URL.revokeObjectURL(event.image_url);
+            return;
+          }
+          frameUrls.current.add(event.image_url);
+        }
         if (
           !isCurrent() ||
           current.current !== attempt ||

@@ -211,6 +211,8 @@ def run_tracking(run, emit, stop_event):
                 packet = next(packets, None)
                 if packet is None:
                     break
+                # Publish before rendering and exporting.
+                publish(packet)
                 observations = packet["observations"]
                 annotated = draw_observations(packet["frame_bgr"], observations)
                 draw_track_history(annotated, session["history"], observations)
@@ -221,7 +223,6 @@ def run_tracking(run, emit, stop_event):
                 utils.append_frame_outputs(bundle, packet, annotated)
                 if elapsed > 0:
                     stats["processing_fps"] = bundle["frames_written"] / elapsed
-                publish(packet)
 
         status = _completion(
             bundle["frames_written"], source["total_frames"], stop_event

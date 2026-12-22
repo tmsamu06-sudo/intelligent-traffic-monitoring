@@ -186,7 +186,12 @@ class DataTests(TestCase):
             run = RunInfo.model_validate(response.json())
             url = f"/api/runs/{run.run_id}"
             with client.websocket_connect(url + "/events") as socket:
-                first, empty, end = [socket.receive_json() for _ in range(3)]
+                first = socket.receive_json()
+                self.assertEqual(first["image_transport"], "websocket")
+                self.assertEqual(socket.receive_bytes(), (self.images / "MVI_1_img9.jpg").read_bytes())
+                empty = socket.receive_json()
+                self.assertEqual(socket.receive_bytes(), (self.images / "MVI_1_img10.jpg").read_bytes())
+                end = socket.receive_json()
             self.assertEqual(first["image_url"], "/api/videos/MVI_1/frames/1")
             self.assertEqual(empty["observations"], [])
             self.assertEqual(end["status"], "completed")

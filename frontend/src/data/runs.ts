@@ -111,6 +111,8 @@ export function subscribe(runId: string, onEvent: (event: RunEvent) => void) {
   url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
   const socket = new WebSocket(url);
   let closed = false;
+  let pendingFrame: Extract<RunEvent, { type: "frame" }> | null = null;
+  socket.binaryType = "blob";
 
   function disconnect() {
     closed = true;
@@ -132,7 +134,15 @@ export function subscribe(runId: string, onEvent: (event: RunEvent) => void) {
 
   socket.onmessage = (message) => {
     if (closed) return;
-    let event: RunEvent;
+    if (message.data instanceof Blob) {
+      if (!pendingFrame) return fail();
+      const frame = pendingFrame;
+      pendingFrame = null;
+      onEvent({ ...frame, image_url: URL.createObjectURL(message.data) });
+      return;
+    }
+    if (pendingFrame) return fail();
+    let event: RunEvent & { image_transport?: string };
     try {
       event = JSON.parse(message.data);
     } catch {
@@ -144,6 +154,10 @@ export function subscribe(runId: string, onEvent: (event: RunEvent) => void) {
       !["frame", "end"].includes(event.type)
     )
       return fail();
+    if (event.type === "frame" && event.image_transport === "websocket") {
+      pendingFrame = event;
+      return;
+    }
     if (event.type === "end") closed = true;
     onEvent(event);
   };
