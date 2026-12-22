@@ -1,4 +1,5 @@
 """Public Traffic Monitor payloads. Paths and decoded images stay server-side."""
+
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -86,7 +87,9 @@ class EndEvent(Payload):
 
     @model_validator(mode="after")
     def check_status(self):
-        if self.partial != (self.status != "completed") or (self.error is not None) != (self.status == "failed"):
+        if self.partial != (self.status != "completed") or (self.error is not None) != (
+            self.status == "failed"
+        ):
             raise ValueError("Inconsistent terminal event")
         return self
 

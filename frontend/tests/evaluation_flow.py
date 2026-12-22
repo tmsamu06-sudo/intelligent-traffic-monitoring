@@ -1,4 +1,5 @@
 """Short deterministic Vite browser tests. No dataset or model required."""
+
 import csv
 
 from playwright.sync_api import expect, sync_playwright
@@ -33,7 +34,6 @@ async () => {
   window.requests = []
   window.fetch = (url, opts) => {
     if (!String(url).includes('/evaluation-')) return realFetch(url,opts)
-    // Ignore cancellation deliberately to exercise the late-response guard.
     return new Promise(resolve => requests.push({resolve,signal:opts.signal}))
   }
   window.answer = (i,source_id,iou,state='ready') => {
@@ -52,9 +52,17 @@ def main():
         page.set_default_timeout(5000)
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        items = [dict(source_id=name, thumbnail_url="/favicon.svg", total_frames=2, fps=5,
-                      available=len(name) == 1, reason=None if len(name) == 1 else "Missing frames")
-                 for name in ["A", "B", "MVI_39051", "MVI_39211", "MVI_39271"]]
+        items = [
+            dict(
+                source_id=name,
+                thumbnail_url="/favicon.svg",
+                total_frames=2,
+                fps=5,
+                available=len(name) == 1,
+                reason=None if len(name) == 1 else "Missing frames",
+            )
+            for name in ["A", "B", "MVI_39051", "MVI_39211", "MVI_39271"]
+        ]
         page.route("**/demo/catalog.json", lambda route: route.fulfill(json=items))
         page.goto("http://127.0.0.1:5173", wait_until="networkidle")
         page.evaluate(CLIENT)
@@ -66,7 +74,9 @@ def main():
 
         def select(index, number):
             cards.nth(index).evaluate("b => b.click()")
-            wait(f"subscribed === {number}" if number > 1 else "window.subscribed === 1")
+            wait(
+                f"subscribed === {number}" if number > 1 else "window.subscribed === 1"
+            )
 
         select(0, 1)
         for i in range(2, 5):
@@ -106,16 +116,24 @@ def main():
             export.click()
         with download.value.path().open(newline="") as file:
             rows = list(csv.DictReader(file))
-        assert len(rows) == 5 and all(r["iou_threshold"] == "0.75" and r["mean_iou_0_1"] == "" for r in rows)
+        assert len(rows) == 5 and all(
+            r["iou_threshold"] == "0.75" and r["mean_iou_0_1"] == "" for r in rows
+        )
         page.get_by_role("button", name="Replay processed video").click()
-        expect(page.locator("figure img")).to_have_attribute("alt", "Traffic in A, frame 1")
-        expect(page.locator("figure img")).to_have_attribute("alt", "Traffic in A, frame 2")
-        assert js("[starts,scrolls.length,requests.length]") == [1,1,5]
+        expect(page.locator("figure img")).to_have_attribute(
+            "alt", "Traffic in A, frame 1"
+        )
+        expect(page.locator("figure img")).to_have_attribute(
+            "alt", "Traffic in A, frame 2"
+        )
+        assert js("[starts,scrolls.length,requests.length]") == [1, 1, 5]
         iou.select_option("0.5")
         wait("requests.length === 6")
         select(1, 2)
         js("frame(1);frame(2)")
-        expect(page.locator("figure img")).to_have_attribute("alt", "Traffic in B, frame 2")
+        expect(page.locator("figure img")).to_have_attribute(
+            "alt", "Traffic in B, frame 2"
+        )
         assert js("scrolls.length") == 1
         js("end()")
         wait("requests.length === 7 && scrolls.length === 2")
@@ -127,10 +145,12 @@ def main():
         select(0, 3)
         js("frame(1); cancel(); end()")
         expect(page.get_by_text("No evaluation for an incomplete run.")).to_be_visible()
-        assert js("[scrolls.length, requests.length]") == [2,7]
+        assert js("[scrolls.length, requests.length]") == [2, 7]
         assert not errors, errors
         browser.close()
-        print("PASS finish order, replay, cancellation, zero detections, missing frames, late responses, polling and CSV")
+        print(
+            "PASS finish order, replay, cancellation, zero detections, missing frames, late responses, polling and CSV"
+        )
 
 
 if __name__ == "__main__":

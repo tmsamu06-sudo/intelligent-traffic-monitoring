@@ -157,7 +157,7 @@ def _compute_summary(paths, metadata, *, require_source_indices=False):
                 float(row["timestamp_s"]), timestamp, abs_tol=1e-6
             ):
                 raise ValueError(f"{where}: frame reference mismatch")
-            # UA-DETRAC: car, bus, van, others.
+
             if int(row["class_id"]) not in range(4):
                 raise ValueError(f"{where}: invalid class_id")
             if not 0 <= float(row["confidence"]) <= 1:

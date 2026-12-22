@@ -12,11 +12,11 @@ We used the ten continuous UA-DETRAC validation sequences. MVI_39851 and MVI_402
 
 ## Paired results
 
-| Validation set | Frames per profile | IDs V0 → V1 | Observations V0 → V1 | Frames without tracks V0 → V1 |
-|---|---:|---:|---:|---:|
-| Samu, 5 sequences | 4,830 | 300 → 297 | 27,228 → 27,245 | 265 → 265 |
-| Bendegúz, 5 sequences | 6,230 | 1,147 → 1,135 | 58,571 → 58,588 | 0 → 0 |
-| **Combined** | **11,060** | **1,447 → 1,432** | **85,799 → 85,833** | **265 → 265** |
+| Validation set        | Frames per profile |       IDs V0 → V1 | Observations V0 → V1 | Frames without tracks V0 → V1 |
+| --------------------- | -----------------: | ----------------: | -------------------: | ----------------------------: |
+| Samu, 5 sequences     |              4,830 |         300 → 297 |      27,228 → 27,245 |                     265 → 265 |
+| Bendegúz, 5 sequences |              6,230 |     1,147 → 1,135 |      58,571 → 58,588 |                         0 → 0 |
+| **Combined**          |         **11,060** | **1,447 → 1,432** |  **85,799 → 85,833** |                 **265 → 265** |
 
 Across 20 runs and 22,120 processed frames, six sequences had fewer IDs and four had unchanged counts. The sum of per-run distinct IDs fell by 15 (1.04%). Observations rose by 34. MVI_63562 accounted for seven of the 15 fewer IDs. The ID totals can reflect fragmentation or incorrect merging. They are unsuitable as verified vehicle counts.
 
@@ -43,11 +43,11 @@ In all 33 frames from 369 to 401 the bus-labelled track persists (V0 ID 79, V1 I
 
 From the repository root run the following with the tracking dependencies installed.
 
-~~~sh
+```sh
 python -m pytest -o pythonpath=ai -q ai/tests/test_validation_report.py
 python -m ai.tracker.compare_profiles
 python -m ai.tracker.render_comparison
-~~~
+```
 
 The first command checks the published tables without local media. The next two require the original run directories, the 7B candidate table and, for rendering, validation JPGs and OpenCV with H.264 encoding. The visual script reproduces the specific recorded cases. Its captions describe these runs. Recheck captions and report numbers if inputs change.
 

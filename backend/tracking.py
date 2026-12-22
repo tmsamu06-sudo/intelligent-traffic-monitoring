@@ -38,8 +38,13 @@ class Run:
 
     def info(self):
         fields = ("source_id", "width", "height", "fps", "total_frames")
-        return dict(run_id=self.run_id, mode=self.mode, model_name="YOLO11n",
-                    tracker_name="ByteTrack", **{k: self.source[k] for k in fields})
+        return dict(
+            run_id=self.run_id,
+            mode=self.mode,
+            model_name="YOLO11n",
+            tracker_name="ByteTrack",
+            **{k: self.source[k] for k in fields},
+        )
 
     def publish(self, message):
         self.messages.append(message)
@@ -89,8 +94,13 @@ class Registry:
             status, error = "failed", "Tracking failed. Check the server log."
 
         run.status = status
-        run.end = dict(type="end", run_id=run.run_id, status=status,
-                       partial=status != "completed", error=error)
+        run.end = dict(
+            type="end",
+            run_id=run.run_id,
+            status=status,
+            partial=status != "completed",
+            error=error,
+        )
         run.publish(run.end)
         self.active = None
 
@@ -118,9 +128,14 @@ def run_tracking(run, emit, stop_event):
         event = convert(run.run_id, packet)
         if hasattr(event, "model_dump"):
             event = event.model_dump(mode="json")
-        if (event["type"] != "frame" or event["run_id"] != run.run_id
-                or event["source_id"] != run.source_id or event["frame_index"] != sent + 1
-                or sent >= run.source["total_frames"] or "frame_bgr" in event):
+        if (
+            event["type"] != "frame"
+            or event["run_id"] != run.run_id
+            or event["source_id"] != run.source_id
+            or event["frame_index"] != sent + 1
+            or sent >= run.source["total_frames"]
+            or "frame_bgr" in event
+        ):
             raise ValueError("Invalid or out-of-order frame event")
         original, _ = run.source["frame_files"][sent]
         if original != event["source_frame_index"]:
@@ -146,7 +161,9 @@ def run_tracking(run, emit, stop_event):
     from ai.tracker import tracker, tracking_utils as utils
     from ai.tracker.evaluation import summarize_tracking_run
     from ai.tracker.visualization import (
-        draw_frame_status, draw_observations, draw_track_history,
+        draw_frame_status,
+        draw_observations,
+        draw_track_history,
     )
 
     settings = utils.validate_settings({"device": tracker.parse_device(run.device)})
@@ -157,16 +174,18 @@ def run_tracking(run, emit, stop_event):
 
     started = time.perf_counter()
     metadata = utils.build_run_metadata(run.run_dir, source, settings)
-    metadata["execution"]["timing_scope"] = (
-        "Frame reading, tracking and visualization, excluding export and delivery."
-    )
+    metadata["execution"][
+        "timing_scope"
+    ] = "Frame reading, tracking and visualization, excluding export and delivery."
     utils.write_run_metadata(run.run_dir, metadata)
     bundle = None
 
     def finalize(status, error=None):
         final = deepcopy(metadata)
         utils.finalize_run_metadata(
-            final, status=status, error=error,
+            final,
+            status=status,
+            error=error,
             processed_frames=bundle["frames_written"] if bundle else 0,
             elapsed_seconds=time.perf_counter() - started,
         )
@@ -181,7 +200,9 @@ def run_tracking(run, emit, stop_event):
             resources.callback(tracker.close_tracking_session, session)
             bundle = utils.open_output_bundle(run.run_dir, source)
             resources.callback(utils.close_output_bundle, bundle)
-            packets = tracker.iter_tracking_frames(session, source, stop_requested=stop_event.is_set)
+            packets = tracker.iter_tracking_frames(
+                session, source, stop_requested=stop_event.is_set
+            )
             resources.callback(packets.close)
             stats = {"source_fps": source["fps"]}
             elapsed = 0.0
@@ -202,7 +223,9 @@ def run_tracking(run, emit, stop_event):
                     stats["processing_fps"] = bundle["frames_written"] / elapsed
                 publish(packet)
 
-        status = _completion(bundle["frames_written"], source["total_frames"], stop_event)
+        status = _completion(
+            bundle["frames_written"], source["total_frames"], stop_event
+        )
         finalize(status)
         if status == "completed":
             summarize_tracking_run(run.run_dir)
@@ -216,7 +239,7 @@ def _iou(a, b):
     width = max(0, min(a[2], b[2]) - max(a[0], b[0]))
     height = max(0, min(a[3], b[3]) - max(a[1], b[1]))
     intersection = width * height
-    area = sum(max(0, x2-x1) * max(0, y2-y1) for x1, y1, x2, y2 in (a, b))
+    area = sum(max(0, x2 - x1) * max(0, y2 - y1) for x1, y1, x2, y2 in (a, b))
     union = area - intersection
     return intersection / union if union > 0 else 0.0
 
@@ -234,7 +257,6 @@ def match_frame(predictions, labels, iou):
     for label in labels:
         remaining[label["class_id"]].append(label["bbox_xyxy"])
 
-    # Classes have disjoint pools, so a global stable sort preserves each class order.
     for prediction in sorted(predictions, key=lambda p: -p["confidence"]):
         if prediction.get("track_id", 0) is None:
             continue

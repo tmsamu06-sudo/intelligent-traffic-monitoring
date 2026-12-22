@@ -31,7 +31,6 @@ log = logging.getLogger("uvicorn.error")
 
 
 def optional_module(name):
-    # Allow the run controller to start while the shared modules are developed.
     try:
         return import_module(f"backend.{name}")
     except ModuleNotFoundError as exc:
@@ -55,7 +54,9 @@ async def lifespan(app):
         if active:
             active.stop_event.set()
             await asyncio.shield(active.task)
-        jobs = [task for run in registry.runs.values() for task in run.evaluations.values()]
+        jobs = [
+            task for run in registry.runs.values() for task in run.evaluations.values()
+        ]
         if jobs:
             await asyncio.gather(*jobs, return_exceptions=True)
 
@@ -82,8 +83,15 @@ Wait for the stop response before switching. Pausing only affects playback.
 
 Evaluation uses IoU 0.50 or 0.75. Poll again on HTTP 202.
 """
-missing = [name for name, module in (("videos", videos), ("schemas", schemas),
-                                    ("evaluation", evaluation)) if module is None]
+missing = [
+    name
+    for name, module in (
+        ("videos", videos),
+        ("schemas", schemas),
+        ("evaluation", evaluation),
+    )
+    if module is None
+]
 if missing:
     app.description += "\n**Missing shared modules:** " + ", ".join(missing)
 
@@ -96,10 +104,13 @@ def lookup(run_id):
 
 
 @app.post(
-    API + "/runs", status_code=201,
-    responses={404: {"description": "Unknown video"},
-               409: {"description": "Missing frames or another run is active"},
-               503: {"description": "Shared video integration is unavailable"}},
+    API + "/runs",
+    status_code=201,
+    responses={
+        404: {"description": "Unknown video"},
+        409: {"description": "Missing frames or another run is active"},
+        503: {"description": "Shared video integration is unavailable"},
+    },
 )
 async def start_run(source_id: str = Body(embed=True, min_length=1)):
     if videos is None:
@@ -113,8 +124,18 @@ async def start_run(source_id: str = Body(embed=True, min_length=1)):
     if source is None:
         raise HTTPException(404, "Unknown video")
     if not isinstance(source, dict):
-        fields = ("source_id", "split", "first_image", "frame_files", "width",
-                  "height", "fps", "total_frames", "available", "reason")
+        fields = (
+            "source_id",
+            "split",
+            "first_image",
+            "frame_files",
+            "width",
+            "height",
+            "fps",
+            "total_frames",
+            "available",
+            "reason",
+        )
         source = {k: getattr(source, k) for k in fields if hasattr(source, k)}
     if source["source_id"] != source_id:
         raise HTTPException(404, "Unknown video")
@@ -136,7 +157,9 @@ async def start_run(source_id: str = Body(embed=True, min_length=1)):
     return {**info, "evaluation_ious": THRESHOLDS}
 
 
-@app.post(API + "/runs/{run_id}/stop", response_model=getattr(schemas, "EndEvent", None))
+@app.post(
+    API + "/runs/{run_id}/stop", response_model=getattr(schemas, "EndEvent", None)
+)
 async def stop_run(run_id: str):
     run = lookup(run_id)
     if not run.end:
@@ -153,7 +176,10 @@ async def compute_evaluation(run, iou):
         data = jsonable_encoder(result)
         if data["state"] not in ("ready", "unavailable"):
             raise ValueError("Expected a terminal evaluation")
-        if data.get("source_id", run.source_id) != run.source_id or data.get("iou", iou) != iou:
+        if (
+            data.get("source_id", run.source_id) != run.source_id
+            or data.get("iou", iou) != iou
+        ):
             raise ValueError("Evaluation does not match this request")
         return dict(data, run_id=run.run_id, source_id=run.source_id, iou=iou)
     except Exception:
@@ -164,23 +190,31 @@ async def compute_evaluation(run, iou):
 @app.get(
     API + "/runs/{run_id}/evaluation",
     response_model=getattr(schemas, "EvaluationResponse", None),
-    responses={202: {"description": "Pending"},
-               503: {"description": "Shared evaluation builder is unavailable"}},
+    responses={
+        202: {"description": "Pending"},
+        503: {"description": "Shared evaluation builder is unavailable"},
+    },
 )
 async def get_evaluation(run_id: str, response: Response, iou: float = 0.50):
     if iou not in THRESHOLDS:
         raise HTTPException(422, "Supported IoU thresholds: 0.50 and 0.75")
     run = lookup(run_id)
     response.headers["Cache-Control"] = "no-store"
-    base = dict(run_id=run_id, source_id=run.source_id, iou=iou, summary=None,
-                overall=None, by_class=[], series=[])
+    base = dict(
+        run_id=run_id,
+        source_id=run.source_id,
+        iou=iou,
+        summary=None,
+        overall=None,
+        by_class=[],
+        series=[],
+    )
     if run.status in ("stopped", "failed"):
         return dict(base, state="unavailable", reason="Incomplete tracking run")
 
     if run.status == "completed":
         if evaluation is None:
             raise HTTPException(503, "Evaluation builder is not installed")
-        # No await between lookup and insertion on the single event loop.
         if iou not in run.evaluations:
             run.evaluations[iou] = asyncio.create_task(compute_evaluation(run, iou))
         task = run.evaluations[iou]

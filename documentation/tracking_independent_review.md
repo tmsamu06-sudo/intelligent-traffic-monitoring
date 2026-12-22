@@ -16,14 +16,14 @@ cases from the ByteTrack V0 and V1 validation experiments.
 
 ## 2. Test environment
 
-| Component | Version |
-|---|---|
-| Python | 3.10.22 |
-| PyTorch | 2.6.0+cu118 |
-| Ultralytics | 8.4.215 |
-| OpenCV | 5.1.0 |
-| CUDA runtime | 11.8 |
-| GPU | NVIDIA GeForce RTX 4060 Laptop GPU |
+| Component    | Version                            |
+| ------------ | ---------------------------------- |
+| Python       | 3.10.22                            |
+| PyTorch      | 2.6.0+cu118                        |
+| Ultralytics  | 8.4.215                            |
+| OpenCV       | 5.1.0                              |
+| CUDA runtime | 11.8                               |
+| GPU          | NVIDIA GeForce RTX 4060 Laptop GPU |
 
 ## 3. Automated integration tests
 
@@ -33,11 +33,11 @@ The automated test suite was executed from the repository root.
 python -m pytest -o pythonpath=ai -q ai/tests
 ```
 
-| Result | Count |
-|---|---:|
-| Passed | 87 |
-| Skipped | 1 |
-| Failed | 0 |
+| Result   |  Count |
+| -------- | -----: |
+| Passed   |     87 |
+| Skipped  |      1 |
+| Failed   |      0 |
 | Duration | 3.24 s |
 
 The skipped real-model test was executed separately using CUDA.
@@ -47,16 +47,16 @@ TRACKING_DEVICE=cuda python -m pytest \
     -o pythonpath=ai -q -s ai/tests/test_tracking_real.py
 ```
 
-| Metric | Result |
-|---|---:|
-| Source | MVI_20062 |
-| Processed frames | 12 |
-| Decoded video frames | 12 |
-| Tracked observations | 117 |
-| Distinct track IDs | 10 |
-| Export validation | Passed |
-| Execution device | CUDA |
-| Test result | Passed |
+| Metric               |    Result |
+| -------------------- | --------: |
+| Source               | MVI_20062 |
+| Processed frames     |        12 |
+| Decoded video frames |        12 |
+| Tracked observations |       117 |
+| Distinct track IDs   |        10 |
+| Export validation    |    Passed |
+| Execution device     |      CUDA |
+| Test result          |    Passed |
 
 All 88 test cases passed across the two executions.
 
@@ -67,13 +67,13 @@ checked using validate_tracking_outputs() and check_pair().
 
 Both V0 and V1 were validated for each sequence.
 
-| Sequence | Frames per profile | V0 observations | V1 observations |
-|---|---:|---:|---:|
-| MVI_40204 | 1225 | 17582 | 17582 |
-| MVI_40243 | 1265 | 11660 | 11660 |
-| MVI_63552 | 1150 | 9851 | 9853 |
-| MVI_63553 | 1405 | 11952 | 11956 |
-| MVI_63562 | 1185 | 7526 | 7537 |
+| Sequence  | Frames per profile | V0 observations | V1 observations |
+| --------- | -----------------: | --------------: | --------------: |
+| MVI_40204 |               1225 |           17582 |           17582 |
+| MVI_40243 |               1265 |           11660 |           11660 |
+| MVI_63552 |               1150 |            9851 |            9853 |
+| MVI_63553 |               1405 |           11952 |           11956 |
+| MVI_63562 |               1185 |            7526 |            7537 |
 
 ### Validation results
 
@@ -129,15 +129,15 @@ frame evidence.
 This sequence produced the largest reduction in distinct
 track IDs among the five independently evaluated sequences.
 
-| Metric | V0 | V1 |
-|---|---:|---:|
-| Distinct track IDs | 200 | 193 |
-| Tracked observations | 7526 | 7537 |
-| Single-frame tracks | 26 | 12 |
-| Tracks with at most five observations | 51 | 43 |
-| Same-ID interruptions | 27 | 37 |
-| Gaps exceeding 30 frames | 1 | 11 |
-| Longest gap | 31 | 56 |
+| Metric                                |   V0 |   V1 |
+| ------------------------------------- | ---: | ---: |
+| Distinct track IDs                    |  200 |  193 |
+| Tracked observations                  | 7526 | 7537 |
+| Single-frame tracks                   |   26 |   12 |
+| Tracks with at most five observations |   51 |   43 |
+| Same-ID interruptions                 |   27 |   37 |
+| Gaps exceeding 30 frames              |    1 |   11 |
+| Longest gap                           |   31 |   56 |
 
 A gap is defined as the number of missing frames between
 two consecutive observations of the same track ID.
@@ -162,15 +162,15 @@ between V0 and V1.
 
 ![GTL148](validation_media/GTL148.png)
 
-| Property | Value |
-|---|---|
-| Sequence | MVI_63562 |
-| V1 track ID | 148 |
-| Previous observation | Frame 332 |
-| Intermediate frame | Frame 359 |
+| Property              | Value     |
+| --------------------- | --------- |
+| Sequence              | MVI_63562 |
+| V1 track ID           | 148       |
+| Previous observation  | Frame 332 |
+| Intermediate frame    | Frame 359 |
 | Returning observation | Frame 386 |
-| Missing frames | 53 |
-| Gap duration | 2.12 s |
+| Missing frames        | 53        |
+| Gap duration          | 2.12 s    |
 
 The earlier observation shows a partially visible
 light-coloured vehicle. The later observation shows
@@ -187,15 +187,15 @@ a definitive identity judgement.
 
 ![GTL340](validation_media/GTL340.png)
 
-| Property | Value |
-|---|---|
-| Sequence | MVI_63562 |
-| V1 track ID | 340 |
-| Previous observation | Frame 702 |
-| Intermediate frame | Frame 730 |
+| Property              | Value     |
+| --------------------- | --------- |
+| Sequence              | MVI_63562 |
+| V1 track ID           | 340       |
+| Previous observation  | Frame 702 |
+| Intermediate frame    | Frame 730 |
 | Returning observation | Frame 759 |
-| Missing frames | 56 |
-| Gap duration | 2.24 s |
+| Missing frames        | 56        |
+| Gap duration          | 2.24 s    |
 
 V1 reuses ID 340 after a long interruption.
 V0 displays different IDs at the selected endpoints.
@@ -208,15 +208,15 @@ difficult.
 
 ![GTL374](validation_media/GTL374.png)
 
-| Property | Value |
-|---|---|
-| Sequence | MVI_63562 |
-| V1 track ID | 374 |
-| Previous observation | Frame 812 |
-| Intermediate frame | Frame 837 |
+| Property              | Value     |
+| --------------------- | --------- |
+| Sequence              | MVI_63562 |
+| V1 track ID           | 374       |
+| Previous observation  | Frame 812 |
+| Intermediate frame    | Frame 837 |
 | Returning observation | Frame 863 |
-| Missing frames | 50 |
-| Gap duration | 2.00 s |
+| Missing frames        | 50        |
+| Gap duration          | 2.00 s    |
 
 The target area contains partial vehicle observations,
 motion blur and foreground branches.
