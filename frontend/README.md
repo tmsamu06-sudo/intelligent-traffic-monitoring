@@ -91,12 +91,12 @@ python3 -B tests/player_smoke.py
 python3 -B tests/evaluation_demo.py
 ```
 
-| Check | Data and coverage |
-| --- | --- |
-| `npm test` | Synthetic frame streams, stale events, cancellation, duplicate frames and terminal states |
+| Check                | Data and coverage                                                                                                                                                                                                                      |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`           | Synthetic frame streams, stale events, cancellation, duplicate frames and terminal states                                                                                                                                              |
 | `evaluation_flow.py` | Vite development server, two-frame fake client, no dataset. Tests both completion orders, reduced motion, one scroll, replay, stops, disabled cards, empty frames, late responses, pending polling and export during threshold changes |
-| `player_smoke.py` | Local replay. Checks stepping, seeking, keyboard switches, labels, trails, fullscreen, missing images and retry |
-| `evaluation_demo.py` | Local 800-frame replay. Pauses, hides labels, resumes, verifies automatic navigation, compares both downloaded CSVs with the table and saved evaluations and checks mobile width |
+| `player_smoke.py`    | Local replay. Checks stepping, seeking, keyboard switches, labels, trails, fullscreen, missing images and retry                                                                                                                        |
+| `evaluation_demo.py` | Local 800-frame replay. Pauses, hides labels, resumes, verifies automatic navigation, compares both downloaded CSVs with the table and saved evaluations and checks mobile width                                                       |
 
 Archived V0 validation reference for MVI_20062 at IoU 0.50: 3,942 matched, 1,736 extra, 520 missed. Precision 69.4%, recall 88.3%, F1 77.8%, mean IoU 90.4%. At 0.75 the F1 is 74.2%.
 

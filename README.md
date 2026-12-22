@@ -12,12 +12,12 @@ python -m ai.tracker.tracker --source ai/dataset/images/val/MVI_20062_img00001.j
 
 On the full sequence this creates a partial export under `outputs/tracking/`. Remove `--max-frames 12` to process every frame.
 
-| Task | Guide |
-|---|---|
-| Understand the five output files | [Export reference](documentation/tracking.md#export-reference) |
-| Consume tracked frames in Python | [Python integration](documentation/tracking.md#python-integration) |
-| Review the tracking handoff | [Acceptance record and integration contract](documentation/tracking_handoff.md) |
-| Run automated tests on CPU or CUDA | [Tracking tests](ai/tests/TRACKING_TESTS.md) |
+| Task                                 | Guide                                                                                                                              |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Understand the five output files     | [Export reference](documentation/tracking.md#export-reference)                                                                     |
+| Consume tracked frames in Python     | [Python integration](documentation/tracking.md#python-integration)                                                                 |
+| Review the tracking handoff          | [Acceptance record and integration contract](documentation/tracking_handoff.md)                                                    |
+| Run automated tests on CPU or CUDA   | [Tracking tests](ai/tests/TRACKING_TESTS.md)                                                                                       |
 | Compare the 30- and 60-frame buffers | [Validation report](documentation/validation_report.md) · [Independent verification](documentation/tracking_independent_review.md) |
 
 ## Example from the validation set

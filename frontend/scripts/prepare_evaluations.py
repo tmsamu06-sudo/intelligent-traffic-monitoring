@@ -1,4 +1,5 @@
 """Generate box-matching fixtures only for our marked validation replays."""
+
 import json
 from pathlib import Path
 
@@ -16,9 +17,15 @@ def metrics(tp, fp, fn, total_iou):
     def ratio(a, b):
         return a / b if b else None
 
-    return dict(tp=tp, fp=fp, fn=fn, precision=ratio(tp, tp + fp),
-                recall=ratio(tp, tp + fn), f1=ratio(2 * tp, 2 * tp + fp + fn),
-                mean_iou=ratio(total_iou, tp))
+    return dict(
+        tp=tp,
+        fp=fp,
+        fn=fn,
+        precision=ratio(tp, tp + fp),
+        recall=ratio(tp, tp + fn),
+        f1=ratio(2 * tp, 2 * tp + fp + fn),
+        mean_iou=ratio(total_iou, tp),
+    )
 
 
 def evaluate(run, frames, summary, threshold):
@@ -35,14 +42,26 @@ def evaluate(run, frames, summary, threshold):
                 if not line.strip():
                     continue
                 label, x, y, w, h = map(float, line.split())
-                boxes[int(label)].append(((x-w/2)*run["width"], (y-h/2)*run["height"],
-                                          (x+w/2)*run["width"], (y+h/2)*run["height"]))
+                boxes[int(label)].append(
+                    (
+                        (x - w / 2) * run["width"],
+                        (y - h / 2) * run["height"],
+                        (x + w / 2) * run["width"],
+                        (y + h / 2) * run["height"],
+                    )
+                )
             gt = sum(map(len, boxes))
         else:
             missing = True
             gt = None
-        series.append(dict(frame_index=frame["frame_index"], timestamp_s=frame["timestamp_s"],
-                           tracked_count=frame["tracked_count"], gt_count=gt))
+        series.append(
+            dict(
+                frame_index=frame["frame_index"],
+                timestamp_s=frame["timestamp_s"],
+                tracked_count=frame["tracked_count"],
+                gt_count=gt,
+            )
+        )
         for obs in sorted(frame["observations"], key=lambda o: -o["confidence"]):
             if obs["track_id"] is None:
                 continue
@@ -57,12 +76,20 @@ def evaluate(run, frames, summary, threshold):
                 counts[cls][1] += 1
         for row, remaining in zip(counts, boxes):
             row[2] += len(remaining)
-    return dict(source_id=source, iou=threshold, summary=summary, series=series,
-                state="unavailable" if missing else "ready",
-                reason="Incomplete reference labels." if missing else None,
-                overall=None if missing else metrics(*map(sum, zip(*counts))),
-                by_class=[] if missing else [dict(class_id=i, **metrics(*row))
-                                             for i, row in enumerate(counts)])
+    return dict(
+        source_id=source,
+        iou=threshold,
+        summary=summary,
+        series=series,
+        state="unavailable" if missing else "ready",
+        reason="Incomplete reference labels." if missing else None,
+        overall=None if missing else metrics(*map(sum, zip(*counts))),
+        by_class=(
+            []
+            if missing
+            else [dict(class_id=i, **metrics(*row)) for i, row in enumerate(counts)]
+        ),
+    )
 
 
 def prepare(entry):
@@ -74,7 +101,9 @@ def prepare(entry):
     frames = json.loads((folder / "frames.json").read_text())
     source = ROOT / "outputs/tracking" / entry["v0_run"]
     summary = json.loads((source / "summary.json").read_text())
-    if summary["source_id"] != run["source_id"] or summary["processed_frames"] != len(frames):
+    if summary["source_id"] != run["source_id"] or summary["processed_frames"] != len(
+        frames
+    ):
         raise ValueError(f"Summary mismatch in {folder}")
     run["evaluation_ious"] = [0.5, 0.75]
     for threshold in run["evaluation_ious"]:

@@ -1,4 +1,5 @@
 """Small contract tests. No weights, accelerator or external dataset required."""
+
 import json
 import os
 import time
@@ -32,26 +33,54 @@ class DataTests(TestCase):
             Image.new("RGB", (640, 360)).save(self.images / f"MVI_{name}.jpg")
         (self.labels / "MVI_1_img9.txt").write_text("0 0.5 0.5 0.5 0.5")
         (self.labels / "MVI_1_img10.txt").touch()
-        source = dict(source_id="MVI_1", width=640, height=360, fps=25,
-                      path="/old/path/images/test/MVI_1_img9.jpg", total_frames=2)
-        (self.folder / "run_metadata.json").write_text(json.dumps(dict(
-            status="completed", partial=False, source=source, execution=dict(processed_frames=2))))
-        (self.folder / "summary.json").write_text(json.dumps(dict(
-            status="completed", partial=False, source_id="MVI_1", processed_frames=2,
-            distinct_track_ids=1, tracked_observations=1, max_simultaneous_tracks=1,
-            average_processing_ms=None)))
+        source = dict(
+            source_id="MVI_1",
+            width=640,
+            height=360,
+            fps=25,
+            path="/old/path/images/test/MVI_1_img9.jpg",
+            total_frames=2,
+        )
+        (self.folder / "run_metadata.json").write_text(
+            json.dumps(
+                dict(
+                    status="completed",
+                    partial=False,
+                    source=source,
+                    execution=dict(processed_frames=2),
+                )
+            )
+        )
+        (self.folder / "summary.json").write_text(
+            json.dumps(
+                dict(
+                    status="completed",
+                    partial=False,
+                    source_id="MVI_1",
+                    processed_frames=2,
+                    distinct_track_ids=1,
+                    tracked_observations=1,
+                    max_simultaneous_tracks=1,
+                    average_processing_ms=None,
+                )
+            )
+        )
         (self.folder / "frames.csv").write_text(
             "source_id,frame_index,source_frame_index,timestamp_s,tracked_count\n"
-            "MVI_1,1,9,0,1\nMVI_1,2,10,0.04,0\n")
+            "MVI_1,1,9,0,1\nMVI_1,2,10,0.04,0\n"
+        )
         (self.folder / "tracks.csv").write_text(
             "source_id,frame_index,source_frame_index,track_id,class_id,confidence,x1,y1,x2,y2\n"
-            "MVI_1,1,9,1,0,0.95,160,90,480,270\n")
+            "MVI_1,1,9,1,0,0.95,160,90,480,270\n"
+        )
         videos.catalog.cache_clear()
         self.addCleanup(videos.catalog.cache_clear)
-        for context in (patch.object(videos, "DATA", self.data),
-                        patch.dict(os.environ, DEMO_RUN=""),
-                        patch.object(main, "DEMO_RUN", None),
-                        patch.object(main, "registry", tracking.Registry())):
+        for context in (
+            patch.object(videos, "DATA", self.data),
+            patch.dict(os.environ, DEMO_RUN=""),
+            patch.object(main, "DEMO_RUN", None),
+            patch.object(main, "registry", tracking.Registry()),
+        ):
             context.start()
             self.addCleanup(context.stop)
         state = patch.object(main.app.state, "registry", main.registry)
@@ -64,14 +93,22 @@ class DataTests(TestCase):
         self.assertEqual(first["source_id"], "MVI_1")
         self.assertFalse(second["available"])
         self.assertEqual(second["reason"], "Missing frames")
-        self.assertEqual(client.get(second["thumbnail_url"]).headers["content-type"], "image/jpeg")
+        self.assertEqual(
+            client.get(second["thumbnail_url"]).headers["content-type"], "image/jpeg"
+        )
         self.assertEqual(videos.resolve_source("MVI_1")["frame_files"][0][0], 9)
-        self.assertEqual(client.get("/api/videos/MVI_1/frames/1").content,
-                         (self.images / "MVI_1_img9.jpg").read_bytes())
+        self.assertEqual(
+            client.get("/api/videos/MVI_1/frames/1").content,
+            (self.images / "MVI_1_img9.jpg").read_bytes(),
+        )
         for index in (0, 3):
-            self.assertEqual(client.get(f"/api/videos/MVI_1/frames/{index}").status_code, 404)
+            self.assertEqual(
+                client.get(f"/api/videos/MVI_1/frames/{index}").status_code, 404
+            )
         for name, code in [("MVI_2", 409), ("unknown", 404), ("", 422)]:
-            self.assertEqual(client.post("/api/runs", json={"source_id": name}).status_code, code)
+            self.assertEqual(
+                client.post("/api/runs", json={"source_id": name}).status_code, code
+            )
 
     def test_untracked_live_box(self):
         packet = next(videos.iter_saved_frames(self.folder))
@@ -94,16 +131,17 @@ class DataTests(TestCase):
         self.assertIsNone(read_labels(label, 640, 360))
         label.unlink()
         run = tracking.allocate(videos.resolve_source("MVI_1"), self.folder, "cpu")
-        result = build_evaluation(run, .5, tracking.match_frame)
+        result = build_evaluation(run, 0.5, tracking.match_frame)
         self.assertEqual(result.state, "unavailable")
         self.assertEqual([p.gt_count for p in result.series], [None, 0])
         self.assertIsNone(result.overall)
         self.assertEqual(result.summary.tracked_observations, 1)
 
     def test_switch_after_rejected_and_stopped_runs(self):
-        # Isolate API lifecycle and catalog lookup from inference.
         def allocate(source, demo, device):
-            return tracking.Run(source["source_id"], source, self.folder, "live", device)
+            return tracking.Run(
+                source["source_id"], source, self.folder, "live", device
+            )
 
         def wait_for_stop(run, emit, stop):
             if not stop.wait(timeout=5):
@@ -113,8 +151,11 @@ class DataTests(TestCase):
         for number in (1, 2):
             Image.new("RGB", (640, 360)).save(self.images / f"MVI_3_img{number}.jpg")
         with patch.object(tracking, "allocate", allocate), patch.object(
-                tracking, "run_tracking", wait_for_stop), patch.object(
-                main, "import_module", return_value=None), TestClient(main.app) as client:
+            tracking, "run_tracking", wait_for_stop
+        ), patch.object(main, "import_module", return_value=None), TestClient(
+            main.app
+        ) as client:
+
             def start(name):
                 return client.post("/api/runs", json={"source_id": name})
 
@@ -125,7 +166,9 @@ class DataTests(TestCase):
             url = "/api/runs/" + first.json()["run_id"]
             end = client.post(url + "/stop").json()
             self.assertEqual(end["status"], "stopped")
-            self.assertEqual(client.get(url + "/evaluation").json()["state"], "unavailable")
+            self.assertEqual(
+                client.get(url + "/evaluation").json()["state"], "unavailable"
+            )
             second = start("MVI_3")
             self.assertEqual(second.status_code, 201)
             self.assertNotEqual(first.json()["run_id"], second.json()["run_id"])
@@ -136,7 +179,9 @@ class DataTests(TestCase):
         main.DEMO_RUN = self.folder
         with TestClient(main.app) as client:
             self.assertEqual(len(client.get("/api/videos").json()), 1)
-            response = client.post("/api/runs", json=StartRequest(source_id="MVI_1").model_dump())
+            response = client.post(
+                "/api/runs", json=StartRequest(source_id="MVI_1").model_dump()
+            )
             self.assertEqual(response.status_code, 201)
             run = RunInfo.model_validate(response.json())
             url = f"/api/runs/{run.run_id}"
@@ -149,11 +194,13 @@ class DataTests(TestCase):
             self.assertEqual(client.get(url + "/evaluation?iou=0.9").status_code, 422)
             for threshold in run.evaluation_ious:
                 for _ in range(100):
-                    response = client.get(url + "/evaluation", params={"iou": threshold})
+                    response = client.get(
+                        url + "/evaluation", params={"iou": threshold}
+                    )
                     if response.status_code != 202:
                         break
                     self.assertEqual(response.json()["state"], "pending")
-                    time.sleep(.01)
+                    time.sleep(0.01)
                 self.assertEqual(response.status_code, 200)
                 data = response.json()
                 self.assertEqual(data["run_id"], run.run_id)

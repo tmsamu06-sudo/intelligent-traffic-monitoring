@@ -11,34 +11,34 @@ traffic monitoring dataset.
 
 ## 2. Experimental environment
 
-| Component | Value |
-|---|---|
-| Operating system | Ubuntu 22.04.5 LTS (WSL2) |
-| GPU | NVIDIA GeForce RTX 4060 Laptop GPU |
-| Python | 3.10.22 |
-| PyTorch | 2.6.0+cu118 |
-| CUDA runtime | 11.8 |
-| Ultralytics | 8.4.215 |
-| OpenCV | 5.1.0 |
-| Detector | Custom-trained YOLO11 |
-| Image size | 640 |
-| Source FPS | 25 |
-| Detection confidence | 0.10 |
-| NMS IoU | 0.70 |
+| Component            | Value                              |
+| -------------------- | ---------------------------------- |
+| Operating system     | Ubuntu 22.04.5 LTS (WSL2)          |
+| GPU                  | NVIDIA GeForce RTX 4060 Laptop GPU |
+| Python               | 3.10.22                            |
+| PyTorch              | 2.6.0+cu118                        |
+| CUDA runtime         | 11.8                               |
+| Ultralytics          | 8.4.215                            |
+| OpenCV               | 5.1.0                              |
+| Detector             | Custom-trained YOLO11              |
+| Image size           | 640                                |
+| Source FPS           | 25                                 |
+| Detection confidence | 0.10                               |
+| NMS IoU              | 0.70                               |
 
 ## 3. Configuration
 
 Only the track_buffer parameter was changed between
 the baseline and the experimental configuration.
 
-| Parameter | V0 | V1 |
-|---|---:|---:|
+| Parameter         |   V0 |   V1 |
+| ----------------- | ---: | ---: |
 | track_high_thresh | 0.25 | 0.25 |
-| track_low_thresh | 0.10 | 0.10 |
-| new_track_thresh | 0.25 | 0.25 |
-| track_buffer | 30 | 60 |
-| match_thresh | 0.80 | 0.80 |
-| fuse_score | true | true |
+| track_low_thresh  | 0.10 | 0.10 |
+| new_track_thresh  | 0.25 | 0.25 |
+| track_buffer      |   30 |   60 |
+| match_thresh      | 0.80 | 0.80 |
+| fuse_score        | true | true |
 
 The larger buffer allows lost tracks to remain available
 for reassociation over a longer period.
@@ -61,27 +61,27 @@ were completed.
 
 ## 5. Results
 
-| Sequence | Frames | V0 IDs | V1 IDs | V0 observations | V1 observations |
-|---|---:|---:|---:|---:|---:|
-| MVI_40204 | 1225 | 238 | 238 | 17582 | 17582 |
-| MVI_40243 | 1265 | 212 | 212 | 11660 | 11660 |
-| MVI_63552 | 1150 | 226 | 223 | 9851 | 9853 |
-| MVI_63553 | 1405 | 271 | 269 | 11952 | 11956 |
-| MVI_63562 | 1185 | 200 | 193 | 7526 | 7537 |
-| Total | 6230 | 1147 | 1135 | 58571 | 58588 |
+| Sequence  | Frames | V0 IDs | V1 IDs | V0 observations | V1 observations |
+| --------- | -----: | -----: | -----: | --------------: | --------------: |
+| MVI_40204 |   1225 |    238 |    238 |           17582 |           17582 |
+| MVI_40243 |   1265 |    212 |    212 |           11660 |           11660 |
+| MVI_63552 |   1150 |    226 |    223 |            9851 |            9853 |
+| MVI_63553 |   1405 |    271 |    269 |           11952 |           11956 |
+| MVI_63562 |   1185 |    200 |    193 |            7526 |            7537 |
+| Total     |   6230 |   1147 |   1135 |           58571 |           58588 |
 
 Track ID counts are summed separately across independent
 sequences. They do not represent a verified vehicle count.
 
 ### Processing performance
 
-| Sequence | V0 avg ms | V1 avg ms | V0 elapsed s | V1 elapsed s |
-|---|---:|---:|---:|---:|
-| MVI_40204 | 16.531 | 16.169 | 23.93 | 23.41 |
-| MVI_40243 | 15.254 | 15.478 | 23.17 | 23.31 |
-| MVI_63552 | 15.141 | 15.233 | 20.92 | 20.98 |
-| MVI_63553 | 15.455 | 16.103 | 26.00 | 27.02 |
-| MVI_63562 | 15.478 | 15.539 | 21.99 | 22.09 |
+| Sequence  | V0 avg ms | V1 avg ms | V0 elapsed s | V1 elapsed s |
+| --------- | --------: | --------: | -----------: | -----------: |
+| MVI_40204 |    16.531 |    16.169 |        23.93 |        23.41 |
+| MVI_40243 |    15.254 |    15.478 |        23.17 |        23.31 |
+| MVI_63552 |    15.141 |    15.233 |        20.92 |        20.98 |
+| MVI_63553 |    15.455 |    16.103 |        26.00 |        27.02 |
+| MVI_63562 |    15.478 |    15.539 |        21.99 |        22.09 |
 
 Average frame processing time includes frame reading,
 tracking and visualization, excluding export and preview.

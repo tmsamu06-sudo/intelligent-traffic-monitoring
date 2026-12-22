@@ -10,16 +10,16 @@ python -m pytest -o pythonpath=ai -q ai/tests
 
 The real-model test skips unless `TRACKING_DEVICE` is set. The other tests use temporary fixtures, the checked-in configurations and published validation tables. They do not need the training dataset or checkpoint.
 
-| Test file | Coverage |
-|---|---|
-| [test_tracking_io.py](test_tracking_io.py) | Source reading, history and exports |
-| [test_tracking_cli.py](test_tracking_cli.py) | CLI completion, limits, preview stop, interruption and failures |
-| [test_run_metadata.py](test_run_metadata.py) | Status transitions, partial results and finalization |
-| [test_tracking_validation.py](test_tracking_validation.py) | Read-only validation and deliberately corrupted exports |
-| [test_tracking_lifecycle.py](test_tracking_lifecycle.py) | Persistent state, fresh sessions, empty frames and partial output |
-| [test_compare_profiles.py](test_compare_profiles.py) | Comparable configuration pairs and box matching |
-| [test_validation_report.py](test_validation_report.py) | Published totals and case classification |
-| [test_tracking_real.py](test_tracking_real.py) | End-to-end inference and decoded MP4 verification |
+| Test file                                                  | Coverage                                                          |
+| ---------------------------------------------------------- | ----------------------------------------------------------------- |
+| [test_tracking_io.py](test_tracking_io.py)                 | Source reading, history and exports                               |
+| [test_tracking_cli.py](test_tracking_cli.py)               | CLI completion, limits, preview stop, interruption and failures   |
+| [test_run_metadata.py](test_run_metadata.py)               | Status transitions, partial results and finalization              |
+| [test_tracking_validation.py](test_tracking_validation.py) | Read-only validation and deliberately corrupted exports           |
+| [test_tracking_lifecycle.py](test_tracking_lifecycle.py)   | Persistent state, fresh sessions, empty frames and partial output |
+| [test_compare_profiles.py](test_compare_profiles.py)       | Comparable configuration pairs and box matching                   |
+| [test_validation_report.py](test_validation_report.py)     | Published totals and case classification                          |
+| [test_tracking_real.py](test_tracking_real.py)             | End-to-end inference and decoded MP4 verification                 |
 
 ## Real YOLO11n and ByteTrack
 

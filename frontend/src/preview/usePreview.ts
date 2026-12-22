@@ -1,29 +1,41 @@
-import { useEffect } from 'react'
-import { apiClient } from '../data/runs'
-import type { VideoItem } from '../data/contracts'
-import { useRun } from '../hooks/useRun'
-import { usePlayback } from '../hooks/usePlayback'
+import { useEffect } from "react";
+import { apiClient } from "../data/runs";
+import type { VideoItem } from "../data/contracts";
+import { useRun } from "../hooks/useRun";
+import { usePlayback } from "../hooks/usePlayback";
 
-export function usePreview(item: VideoItem, autoStart: boolean, isCurrent: () => boolean) {
-  const useApi = import.meta.env.VITE_RUN_MODE === 'api' || item.thumbnail_url.startsWith('/api/')
-  const stream = useRun(item.source_id, useApi ? apiClient : undefined, isCurrent)
-  const playback = usePlayback(stream)
-  const { start: startRun, stop } = stream
+export function usePreview(
+  item: VideoItem,
+  autoStart: boolean,
+  isCurrent: () => boolean,
+) {
+  const useApi = import.meta.env.VITE_RUN_MODE !== "demo";
+  const stream = useRun(
+    item.source_id,
+    useApi ? apiClient : undefined,
+    isCurrent,
+  );
+  const playback = usePlayback(stream);
+  const { start: startRun, stop } = stream;
   useEffect(() => {
-    if (!autoStart) return
-    let cancelled = false
-    queueMicrotask(() => { if (!cancelled) void startRun() })
-    return () => { cancelled = true }
-  }, [autoStart, startRun])
+    if (!autoStart) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (!cancelled) void startRun();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [autoStart, startRun]);
 
   useEffect(() => {
-    if (playback.imageError) void stop()
-  }, [playback.imageError, stop])
+    if (playback.imageError) void stop();
+  }, [playback.imageError, stop]);
 
   function start() {
-    playback.reset()
-    void startRun()
+    playback.reset();
+    void startRun();
   }
 
-  return { stream, playback, start }
+  return { stream, playback, start };
 }

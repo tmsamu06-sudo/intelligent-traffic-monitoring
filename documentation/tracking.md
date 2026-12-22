@@ -50,12 +50,12 @@ ai/
 
 The YAML profiles are versioned. The default checkpoint is the trained YOLO11n model. The base `yolo11n.pt` used in [training](../ai/model/train.py) has a different role. A custom path is accepted through `--weights`. Check the model label order before interpreting exports.
 
-| Class ID | Label |
-|---:|---|
-| 0 | car |
-| 1 | bus |
-| 2 | van |
-| 3 | others |
+| Class ID | Label  |
+| -------: | ------ |
+|        0 | car    |
+|        1 | bus    |
+|        2 | van    |
+|        3 | others |
 
 Inference needs images or a video. Reference annotations are needed separately for accuracy evaluation.
 
@@ -85,10 +85,10 @@ python -m ai.tracker.tracker --source "ai/videos/input/traffic.mp4" --device cpu
 
 ## Inputs
 
-| Input | How the reader handles it |
-|---|---|
+| Input                | How the reader handles it                                                                                                                                                                                                                         |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | JPEG or PNG sequence | Pass one existing `<source_id>_img<number>` file. The reader gathers matching files in that directory with the same suffix, sorts numerically and rejects gaps, duplicates, unreadable images and inconsistent dimensions. Supply a positive FPS. |
-| MP4, AVI, MOV or MKV | The filename stem becomes the source ID. OpenCV reads the FPS, frame count and first frame. An explicit `--fps` checks the reported rate within 0.01 FPS. It does not resample the video. |
+| MP4, AVI, MOV or MKV | The filename stem becomes the source ID. OpenCV reads the FPS, frame count and first frame. An explicit `--fps` checks the reported rate within 0.01 FPS. It does not resample the video.                                                         |
 
 **Selecting a JPEG selects its whole sequence.** Passing image 120 in a directory containing images 1–800 starts at image 1. To process a clip starting at 120, copy only the desired contiguous range into a separate directory and preserve the filenames.
 
@@ -98,20 +98,20 @@ Use positive, even dimensions for MP4 export. The runner assumes constant FPS an
 
 Run `python -m ai.tracker.tracker` with the options below. The source path is relative to the working directory. Relative weights, tracker and output paths resolve from the project root. Quote paths containing spaces.
 
-| Option | Default | Meaning |
-|---|---|---|
-| `--source` | Required | One image file in a sequence, or one video file |
-| `--weights` | `ai/model/runs/detect/yolo11_detector/weights/best.pt` | Trained detector checkpoint |
-| `--tracker` | `ai/tracker/bytetrack.yaml` | ByteTrack configuration |
-| `--fps` | Read from video | Required for image sequences, optional consistency check for video |
-| `--device` | `0` | GPU index, `cuda` for GPU 0, `cpu` or `mps` |
-| `--imgsz` | 640 | Positive inference image size. Export coordinates use source pixels |
-| `--conf` | 0.10 | Detector confidence cutoff in [0, 1] |
-| `--iou` | 0.70 | Detector non-maximum suppression IoU threshold in [0, 1] |
-| `--output` | `outputs/tracking` | Parent directory for unique run folders |
-| `--show` | Off | Display an OpenCV preview. Press Q or Esc to stop |
-| `--max-frames` | Unlimited | Positive frame limit. Reaching the known source length counts as completion |
-| `-h`, `--help` | — | Show available options and exit |
+| Option         | Default                                                | Meaning                                                                     |
+| -------------- | ------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `--source`     | Required                                               | One image file in a sequence, or one video file                             |
+| `--weights`    | `ai/model/runs/detect/yolo11_detector/weights/best.pt` | Trained detector checkpoint                                                 |
+| `--tracker`    | `ai/tracker/bytetrack.yaml`                            | ByteTrack configuration                                                     |
+| `--fps`        | Read from video                                        | Required for image sequences, optional consistency check for video          |
+| `--device`     | `0`                                                    | GPU index, `cuda` for GPU 0, `cpu` or `mps`                                 |
+| `--imgsz`      | 640                                                    | Positive inference image size. Export coordinates use source pixels         |
+| `--conf`       | 0.10                                                   | Detector confidence cutoff in [0, 1]                                        |
+| `--iou`        | 0.70                                                   | Detector non-maximum suppression IoU threshold in [0, 1]                    |
+| `--output`     | `outputs/tracking`                                     | Parent directory for unique run folders                                     |
+| `--show`       | Off                                                    | Display an OpenCV preview. Press Q or Esc to stop                           |
+| `--max-frames` | Unlimited                                              | Positive frame limit. Reaching the known source length counts as completion |
+| `-h`, `--help` | —                                                      | Show available options and exit                                             |
 
 ## Pipeline
 
@@ -130,27 +130,27 @@ flowchart LR
 
 Ultralytics provides YOLO detection and ByteTrack association. The team implemented sequence inspection, session management, the packet format, bounded history, rendering, export, validation and the comparison workflow.
 
-| Module | Responsibility |
-|---|---|
-| [tracker.py](../ai/tracker/tracker.py) | CLI, session lifecycle, model invocation, packet generator and run control |
-| [tracking_utils.py](../ai/tracker/tracking_utils.py) | Input ordering, settings, normalization, trajectory history, metadata and output files |
-| [visualization.py](../ai/tracker/visualization.py) | Boxes, ID labels, confidence, trails and frame statistics |
-| [evaluation.py](../ai/tracker/evaluation.py) | CSV consistency, summary generation and read-only export checks |
-| [compare_profiles.py](../ai/tracker/compare_profiles.py) | Paired validation runs and candidate matching |
-| [render_comparison.py](../ai/tracker/render_comparison.py) | Reproduction of the two selected validation case studies |
+| Module                                                     | Responsibility                                                                         |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| [tracker.py](../ai/tracker/tracker.py)                     | CLI, session lifecycle, model invocation, packet generator and run control             |
+| [tracking_utils.py](../ai/tracker/tracking_utils.py)       | Input ordering, settings, normalization, trajectory history, metadata and output files |
+| [visualization.py](../ai/tracker/visualization.py)         | Boxes, ID labels, confidence, trails and frame statistics                              |
+| [evaluation.py](../ai/tracker/evaluation.py)               | CSV consistency, summary generation and read-only export checks                        |
+| [compare_profiles.py](../ai/tracker/compare_profiles.py)   | Paired validation runs and candidate matching                                          |
+| [render_comparison.py](../ai/tracker/render_comparison.py) | Reproduction of the two selected validation case studies                               |
 
 ### Detection, association and display
 
 One session owns one model and its history for one source. Each frame makes one `model.track(..., persist=True)` call. ByteTrack first associates confident detections and can use weaker detections to maintain existing tracks. A longer retention window gives lost tracks more time to reconnect and can also associate different vehicles incorrectly.
 
-| Tracker option | V0 | V1 | Role |
-|---|---:|---:|---|
-| `track_high_thresh` | 0.25 | 0.25 | First association stage |
-| `track_low_thresh` | 0.10 | 0.10 | Lower cutoff for weaker detections |
-| `new_track_thresh` | 0.25 | 0.25 | Threshold for starting tracks |
-| `track_buffer` | 30 | 60 | Lost-track retention in frames for the tested implementation |
-| `match_thresh` | 0.80 | 0.80 | Association cost threshold, distinct from detector NMS IoU |
-| `fuse_score` | true | true | Incorporate confidence into matching cost |
+| Tracker option      |   V0 |   V1 | Role                                                         |
+| ------------------- | ---: | ---: | ------------------------------------------------------------ |
+| `track_high_thresh` | 0.25 | 0.25 | First association stage                                      |
+| `track_low_thresh`  | 0.10 | 0.10 | Lower cutoff for weaker detections                           |
+| `new_track_thresh`  | 0.25 | 0.25 | Threshold for starting tracks                                |
+| `track_buffer`      |   30 |   60 | Lost-track retention in frames for the tested implementation |
+| `match_thresh`      | 0.80 | 0.80 | Association cost threshold, distinct from detector NMS IoU   |
+| `fuse_score`        | true | true | Incorporate confidence into matching cost                    |
 
 The displayed trail uses a separate history of `(frame_index, center_x, center_y)` points. By default it keeps 30 points per ID and expires entries after 60 frames without an update. Changing the trail length has no effect on ByteTrack association. The renderer draws on a copy and rounds coordinates for display. The CSV preserves floating-point coordinates.
 
@@ -158,35 +158,35 @@ The displayed trail uses a separate history of `(frame_index, center_x, center_y
 
 A run is stored at `<output>/<source_id>_YYYYMMDD_HHMMSS/`. Concurrent name collisions receive a numeric suffix. The folder name is the `run_id`. Always open the directory printed by your run.
 
-| File | Contents |
-|---|---|
-| `annotated.mp4` | OpenCV `mp4v` video at source resolution and FPS, with overlays |
-| `frames.csv` | One row per exported frame, including frames with no tracks |
-| `tracks.csv` | One row per observation with an assigned ID |
+| File                | Contents                                                               |
+| ------------------- | ---------------------------------------------------------------------- |
+| `annotated.mp4`     | OpenCV `mp4v` video at source resolution and FPS, with overlays        |
+| `frames.csv`        | One row per exported frame, including frames with no tracks            |
+| `tracks.csv`        | One row per observation with an assigned ID                            |
 | `run_metadata.json` | Initial configuration, source and environment, updated at finalization |
-| `summary.json` | Diagnostic totals derived from the CSVs and metadata |
+| `summary.json`      | Diagnostic totals derived from the CSVs and metadata                   |
 
 ### Frame numbering and time
 
 The local index starts at 1. The source index is the original filename number for an image sequence and is empty in video CSVs. Clip time is `(frame_index - 1) / fps` in seconds. It describes playback time, independent of processing speed.
 
 | Local frame | Source image number | Clip time at 25 FPS |
-|---:|---:|---:|
-| 1 | 120 | 0.00 s |
-| 2 | 121 | 0.04 s |
-| 3 | 122 | 0.08 s |
+| ----------: | ------------------: | ------------------: |
+|           1 |                 120 |              0.00 s |
+|           2 |                 121 |              0.04 s |
+|           3 |                 122 |              0.08 s |
 
 ### CSV fields
 
 Both CSVs begin with `source_id,frame_index,source_frame_index,timestamp_s`. Within one run join them on `source_id` and `frame_index`. Keep the run ID in the key when combining runs. A track ID can recur in different runs.
 
-| File | Additional columns | Interpretation |
-|---|---|---|
-| `frames.csv` | `tracked_count` | Number of observations with an ID, equal to the number of matching track rows |
-| | `processing_ms` | Time to fetch, track and annotate the frame, excluding export and preview |
-| `tracks.csv` | `track_id` | Positive integer unique within that frame |
-| | `class_id`, `confidence` | Class index and score in [0, 1] |
-| | `x1`, `y1`, `x2`, `y2` | Top-left and bottom-right coordinates in original image pixels |
+| File         | Additional columns       | Interpretation                                                                |
+| ------------ | ------------------------ | ----------------------------------------------------------------------------- |
+| `frames.csv` | `tracked_count`          | Number of observations with an ID, equal to the number of matching track rows |
+|              | `processing_ms`          | Time to fetch, track and annotate the frame, excluding export and preview     |
+| `tracks.csv` | `track_id`               | Positive integer unique within that frame                                     |
+|              | `class_id`, `confidence` | Class index and score in [0, 1]                                               |
+|              | `x1`, `y1`, `x2`, `y2`   | Top-left and bottom-right coordinates in original image pixels                |
 
 The origin is the top-left corner. X increases rightward and Y downward. Empty frames have a frame row with zero tracked objects. To reconstruct playback, iterate over `frames.csv` and attach matching track rows. Reading only `tracks.csv` drops empty frames.
 
@@ -194,14 +194,14 @@ The origin is the top-left corner. X increases rightward and Y downward. Empty f
 
 In `run_metadata.json`, `source` records ID, kind, path, resolution, FPS and total frames. `model` and `tracker` record file paths and SHA-256 hashes. The tracker also stores the parsed parameters. `settings` and `options` capture detector, device, output, preview and limit choices. `environment` records runtime versions and available devices. `execution` records start, finish, elapsed seconds, processed frames and timing scope. Check `run_id`, `status`, `partial` and `error` before using a run.
 
-| Summary fields | Interpretation |
-|---|---|
-| `source_id`, `status`, `partial` | Source and final state |
-| `processed_frames`, `tracked_observations` | Frame and track row counts |
-| `distinct_track_ids`, `track_ids` | Number and sorted list of IDs within this run |
-| `frames_without_tracks`, `frames_without_tracks_ratio` | Count and fraction of frames without assigned IDs |
-| `max_simultaneous_tracks`, `average_tracks_per_frame` | Peak and mean assigned tracks per frame |
-| `timed_frames`, `average_processing_ms`, `total_processing_ms`, `timing_scope` | Per-frame measurements and their scope |
+| Summary fields                                                                 | Interpretation                                    |
+| ------------------------------------------------------------------------------ | ------------------------------------------------- |
+| `source_id`, `status`, `partial`                                               | Source and final state                            |
+| `processed_frames`, `tracked_observations`                                     | Frame and track row counts                        |
+| `distinct_track_ids`, `track_ids`                                              | Number and sorted list of IDs within this run     |
+| `frames_without_tracks`, `frames_without_tracks_ratio`                         | Count and fraction of frames without assigned IDs |
+| `max_simultaneous_tracks`, `average_tracks_per_frame`                          | Peak and mean assigned tracks per frame           |
+| `timed_frames`, `average_processing_ms`, `total_processing_ms`, `timing_scope` | Per-frame measurements and their scope            |
 
 A missing average or ratio can be `null`. The CLI elapsed time starts after input inspection and includes model setup, export and cleanup. It excludes final summary generation. Frame measurements include inference and drawing but exclude model loading, file writes and preview. Neither measure is the source FPS.
 
@@ -219,15 +219,15 @@ For a visual check, compare the first, middle and final frame with the original 
 
 ### Run states and exit codes
 
-| Outcome | Status | CLI exit | What to expect |
-|---|---|---:|---|
-| Initialized | `running` | — | Metadata exists while processing continues |
-| Normal end | `completed` | 0 | Full result, including frames with zero tracks |
-| Preview quit or early frame limit | `stopped` | 0 | Partial result |
-| Ctrl+C during processing | `stopped` | 130 | Cleanup and finalization attempted |
-| Processing or cleanup exception | `failed` | 1 | Error details and any successfully saved frames |
-| Invalid CLI syntax | No run | 2 | Argument parser prints usage |
-| Invalid input or settings before initialization | Usually no run | 1 | Read the error on standard error |
+| Outcome                                         | Status         | CLI exit | What to expect                                  |
+| ----------------------------------------------- | -------------- | -------: | ----------------------------------------------- |
+| Initialized                                     | `running`      |        — | Metadata exists while processing continues      |
+| Normal end                                      | `completed`    |        0 | Full result, including frames with zero tracks  |
+| Preview quit or early frame limit               | `stopped`      |        0 | Partial result                                  |
+| Ctrl+C during processing                        | `stopped`      |      130 | Cleanup and finalization attempted              |
+| Processing or cleanup exception                 | `failed`       |        1 | Error details and any successfully saved frames |
+| Invalid CLI syntax                              | No run         |        2 | Argument parser prints usage                    |
+| Invalid input or settings before initialization | Usually no run |        1 | Read the error on standard error                |
 
 A model load failure can leave metadata without video or CSV files. A zero-frame run may have no playable video. A summary failure can return 1 after final metadata has already been written. Inspect both the exit code and files. An interrupted process that could not finalize may leave `running` metadata.
 
@@ -280,7 +280,17 @@ The following is the planned service contract. The tracking package itself does 
 For example, a clip starting at source image 120 could produce this empty second-frame event.
 
 ```json
-{"type":"frame","run_id":"demo_1","source_id":"MVI_20062","frame_index":2,"source_frame_index":121,"timestamp_s":0.04,"image_url":"/api/videos/MVI_20062/frames/2","tracked_count":0,"observations":[]}
+{
+  "type": "frame",
+  "run_id": "demo_1",
+  "source_id": "MVI_20062",
+  "frame_index": 2,
+  "source_frame_index": 121,
+  "timestamp_s": 0.04,
+  "image_url": "/api/videos/MVI_20062/frames/2",
+  "tracked_count": 0,
+  "observations": []
+}
 ```
 
 ### Acceptance check before connecting a client
@@ -303,15 +313,15 @@ The [combined report](validation_report.md) covers ten validation sequences, inc
 
 ## Troubleshooting
 
-| Symptom | Check |
-|---|---|
-| Import or relative import error | Run the module with `python -m ai.tracker.tracker` from the repository root. Verify the active interpreter. |
-| Missing or empty weights | Place the trained file at the default path or specify `--weights`. A fresh clone excludes it. |
-| Missing, duplicate or malformed image numbers | Inspect the entire matching sequence. Isolate a contiguous range and preserve the source numbering. |
-| Long delay before the first frame | The reader checks all matching images before starting the model, even with a short limit. |
-| Cannot open video or FPS mismatch | Check decoding, reported FPS and file integrity. Omit `--fps` for video unless checking a known rate. |
-| Cannot open video writer | Check even dimensions, output permissions and OpenCV support for `mp4v`. Case-study rendering separately needs H.264 encoding. |
-| GPU unavailable or display error | Check the device probe. Try `--device cpu` and omit `--show` on a headless machine. |
-| Fresh IDs on nearly every frame | Reuse one session for the entire clip and process frames in order. Create a fresh session at the next source. |
-| Empty tracks CSV | A header-only file is valid if each exported frame has zero assigned IDs. Check frames, detector confidence and class mapping. |
-| Missing summary or partial run | Read the CLI error and metadata first. Validate only a finalized bundle with a readable video. |
+| Symptom                                       | Check                                                                                                                          |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Import or relative import error               | Run the module with `python -m ai.tracker.tracker` from the repository root. Verify the active interpreter.                    |
+| Missing or empty weights                      | Place the trained file at the default path or specify `--weights`. A fresh clone excludes it.                                  |
+| Missing, duplicate or malformed image numbers | Inspect the entire matching sequence. Isolate a contiguous range and preserve the source numbering.                            |
+| Long delay before the first frame             | The reader checks all matching images before starting the model, even with a short limit.                                      |
+| Cannot open video or FPS mismatch             | Check decoding, reported FPS and file integrity. Omit `--fps` for video unless checking a known rate.                          |
+| Cannot open video writer                      | Check even dimensions, output permissions and OpenCV support for `mp4v`. Case-study rendering separately needs H.264 encoding. |
+| GPU unavailable or display error              | Check the device probe. Try `--device cpu` and omit `--show` on a headless machine.                                            |
+| Fresh IDs on nearly every frame               | Reuse one session for the entire clip and process frames in order. Create a fresh session at the next source.                  |
+| Empty tracks CSV                              | A header-only file is valid if each exported frame has zero assigned IDs. Check frames, detector confidence and class mapping. |
+| Missing summary or partial run                | Read the CLI error and metadata first. Validate only a finalized bundle with a readable video.                                 |

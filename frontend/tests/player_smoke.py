@@ -1,4 +1,5 @@
 """Run against the local Vite server with the MVI_20062 demo installed."""
+
 import json
 from pathlib import Path
 
@@ -22,9 +23,13 @@ def main():
 
         def check(index):
             frame = frames[index - 1]
-            expect(page.locator("figure img")).to_have_attribute("src", frame["image_url"])
+            expect(page.locator("figure img")).to_have_attribute(
+                "src", frame["image_url"]
+            )
             expect(slider).to_have_value(str(index))
-            assert int(page.locator("aside strong").inner_text()) == frame["tracked_count"]
+            assert (
+                int(page.locator("aside strong").inner_text()) == frame["tracked_count"]
+            )
             labels = overlay.locator("text").all_text_contents()
             assert [int(text.split("#")[1].split()[0]) for text in labels] == [
                 obs["track_id"] for obs in frame["observations"]
@@ -35,26 +40,39 @@ def main():
 
         page.locator("#library button").filter(has_text="MVI_20062").click()
         click("Pause")
-        page.wait_for_function('''() => parseInt(document.querySelector("figure div:last-child > span")?.textContent) >= 32''')
+        page.wait_for_function(
+            """() => parseInt(document.querySelector("figure div:last-child > span")?.textContent) >= 32"""
+        )
         slider.fill("30")
         check(30)
         panel = page.locator("aside")
         expect(panel.get_by_role("status")).to_have_text("Paused")
-        expect(panel).to_contain_text(json.loads((demo / "run.json").read_text())["model_name"] + " + ByteTrack")
+        expect(panel).to_contain_text(
+            json.loads((demo / "run.json").read_text())["model_name"] + " + ByteTrack"
+        )
         expect(panel.get_by_text("25", exact=True)).to_be_visible()
         chart = panel.get_by_role("img")
-        expect(chart).to_have_attribute("aria-label", "Tracks through frame 30, peak " +
-            str(max(frame["tracked_count"] for frame in frames[:30])))
+        expect(chart).to_have_attribute(
+            "aria-label",
+            "Tracks through frame 30, peak "
+            + str(max(frame["tracked_count"] for frame in frames[:30])),
+        )
         assert chart.locator("path[stroke]").get_attribute("d").count("H") + 1 == 30
         original = overlay.inner_html()
-        for label, selector in [("Bounding boxes", "[data-layer=boxes] rect"), ("ID labels", "text"), ("Trails", "[data-layer=trails] path")]:
+        for label, selector in [
+            ("Bounding boxes", "[data-layer=boxes] rect"),
+            ("ID labels", "text"),
+            ("Trails", "[data-layer=trails] path"),
+        ]:
             switch = panel.get_by_role("switch", name=label)
             expect(switch).to_be_checked()
             assert overlay.locator(selector).count() > 0
             switch.press("Space")
             expect(switch).not_to_be_checked()
             expect(overlay.locator(selector)).to_have_count(0)
-            assert int(panel.locator("strong").inner_text()) == frames[29]["tracked_count"]
+            assert (
+                int(panel.locator("strong").inner_text()) == frames[29]["tracked_count"]
+            )
             if label == "Bounding boxes":
                 check(30)
                 assert overlay.locator("[data-layer=trails] path").count() > 0

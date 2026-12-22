@@ -6,7 +6,6 @@ router = APIRouter()
 
 
 async def send_events(socket, run):
-    # Only the event loop appends to messages. Every subscriber owns its cursor.
     index = 0
     while True:
         while index < len(run.messages):

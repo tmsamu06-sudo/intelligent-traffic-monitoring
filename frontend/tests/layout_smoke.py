@@ -1,4 +1,5 @@
 """Exercise responsive views and keyboard interactions against the local demo."""
+
 import os
 from playwright.sync_api import expect, sync_playwright
 
@@ -22,7 +23,9 @@ def main():
                 link.focus()
                 link.press("Enter")
                 expect(link).to_have_attribute("aria-current", "location")
-        for switch, layer in zip(page.get_by_role("switch").all(), ["boxes", "labels", "trails"]):
+        for switch, layer in zip(
+            page.get_by_role("switch").all(), ["boxes", "labels", "trails"]
+        ):
             group = overlay.locator(f'[data-layer="{layer}"] > *')
             expect(group).to_have_count(8)
             switch.press("Space")
@@ -30,7 +33,6 @@ def main():
             switch.press("Space")
             expect(group).to_have_count(8)
 
-        # Only override the catalog in this page. No artificial tracking data.
         items = page.request.get(url + "/demo/test_catalog.json").json()
         assert len(items) == 40 and sum(i["available"] for i in items) == 37
         assert all(page.request.get(url + i["thumbnail_url"]).ok for i in items)

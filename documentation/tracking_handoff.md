@@ -8,14 +8,14 @@
 
 The local check used the tracking code from Git revision `229abc9` and the accompanying documentation update. A separate local Git clone used the existing Python environment. This checks repository completeness, without claiming a fresh dependency installation.
 
-| Check | Evidence |
-|---|---|
-| Repository alone | The CLI help loaded. 87 tests passed and the opt-in real-model test skipped without the dataset or trained weights. |
-| Full local suite | 88 tests passed with `TRACKING_DEVICE=cpu`, including actual YOLO11n and ByteTrack inference. |
-| Checkpoint | The trained model returned the four classes in order, car, bus, van and others. A box without an ID retained a null ID. |
+| Check             | Evidence                                                                                                                                                                                                                                                              |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Repository alone  | The CLI help loaded. 87 tests passed and the opt-in real-model test skipped without the dataset or trained weights.                                                                                                                                                   |
+| Full local suite  | 88 tests passed with `TRACKING_DEVICE=cpu`, including actual YOLO11n and ByteTrack inference.                                                                                                                                                                         |
+| Checkpoint        | The trained model returned the four classes in order, car, bus, van and others. A box without an ID retained a null ID.                                                                                                                                               |
 | Two fresh exports | Only the checkpoint and images 1–12 of MVI_20062 were added to the clone. Both profiles completed on CPU at 25 source FPS, preview off, with 12 decoded frames, 117 observations and 10 distinct IDs each. Both exports and the configuration pair passed validation. |
-| Paired results | Revalidating Samu’s ten original exports and regenerating both comparison CSVs reproduced the published files byte for byte. |
-| Independent run | [Bendegúz’s report](tracking_independent_review.md) records 87 tests plus the separate CUDA test on revision `8f1cc4a`. The AI code was unchanged between that revision and `229abc9`. His report also covers the other ten exports and visual review of S41 and S01. |
+| Paired results    | Revalidating Samu’s ten original exports and regenerating both comparison CSVs reproduced the published files byte for byte.                                                                                                                                          |
+| Independent run   | [Bendegúz’s report](tracking_independent_review.md) records 87 tests plus the separate CUDA test on revision `8f1cc4a`. The AI code was unchanged between that revision and `229abc9`. His report also covers the other ten exports and visual review of S41 and S01. |
 
 The twelve-frame clip checks integration only. It cannot exercise the difference between 30 and 60 frames of retention. The [ten-sequence study](validation_results.csv) is the relevant comparison. Samu’s historical preview settings differed between profiles, and the requested MPS device was not confirmed. Do not use those runs to claim a speed improvement.
 
@@ -23,12 +23,12 @@ The twelve-frame clip checks integration only. It cannot exercise the difference
 
 The following checks used temporary inputs and outputs. The [test guide](../ai/tests/TRACKING_TESTS.md) describes how to repeat them.
 
-| Scenario | Result |
-|---|---|
-| Clip from source images 120–131 | Local frames 1, 6 and 12 mapped to source frames 120, 125 and 131 at 0.00, 0.20 and 0.44 seconds. Raw pixels matched the packet. The CSV IDs and boxes matched all eight tracked observations on each selected frame. Decoded images were closer to the rendered frames than to the raw images. |
-| New source after a failure | Two valid videos completed. A truncated MP4 failed before session creation. A third video completed in the same process. A separate injected processing error preserved four frames with failed status. The next valid run completed. Earlier exports remained unchanged. |
-| Headless consumer | A background worker produced JSON without image arrays. A coordinated stop after four frames yielded a partial result. A second source started cleanly. A stop at the known last frame yielded a complete result. Each simulated consumer saw one terminal event. No network connection was involved. |
-| Replay lookup | The original 800-frame MVI_20062 baseline has eight tracked observations at local frame 30 and time 1.16 s. The raw JPEG exists. The short acceptance clip does not include this frame. |
+| Scenario                        | Result                                                                                                                                                                                                                                                                                                |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Clip from source images 120–131 | Local frames 1, 6 and 12 mapped to source frames 120, 125 and 131 at 0.00, 0.20 and 0.44 seconds. Raw pixels matched the packet. The CSV IDs and boxes matched all eight tracked observations on each selected frame. Decoded images were closer to the rendered frames than to the raw images.       |
+| New source after a failure      | Two valid videos completed. A truncated MP4 failed before session creation. A third video completed in the same process. A separate injected processing error preserved four frames with failed status. The next valid run completed. Earlier exports remained unchanged.                             |
+| Headless consumer               | A background worker produced JSON without image arrays. A coordinated stop after four frames yielded a partial result. A second source started cleanly. A stop at the known last frame yielded a complete result. Each simulated consumer saw one terminal event. No network connection was involved. |
+| Replay lookup                   | The original 800-frame MVI_20062 baseline has eight tracked observations at local frame 30 and time 1.16 s. The raw JPEG exists. The short acceptance clip does not include this frame.                                                                                                               |
 
 ## Contract for the next phase
 
