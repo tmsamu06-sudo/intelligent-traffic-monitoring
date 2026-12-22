@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Evaluation, Run } from '../data/contracts'
+import { getEvaluation as getApiEvaluation } from '../data/evaluation'
 import { forDemoRun } from '../preview/evaluation'
 
 export function navigateTo(id: 'tracking' | 'evaluation') {
@@ -28,8 +29,8 @@ interface Result {
   failed?: boolean
 }
 
-export function useEvaluation(run: Run, iou: number) {
-  const getEvaluation = useMemo(() => forDemoRun(run), [run])
+export function useEvaluation(run: Run, iou: number, api: boolean) {
+  const getEvaluation = useMemo(() => api ? getApiEvaluation : forDemoRun(run), [run, api])
   const [attempt, retry] = useState(0)
   const key = JSON.stringify([run.run_id, iou, attempt])
   const [result, setResult] = useState<Result>()

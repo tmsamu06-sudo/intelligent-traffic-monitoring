@@ -44,7 +44,8 @@ interface Props {
 
 export function EvaluationSection({ run, frames, thumbnail, replay, summary }: Props) {
   const [iou, setIou] = useState(run.evaluation_ious?.[0] ?? 0.5)
-  const { data, failed, retry } = useEvaluation(run, iou)
+  const api = import.meta.env.VITE_RUN_MODE === 'api' || thumbnail.startsWith('/api/')
+  const { data, failed, retry } = useEvaluation(run, iou, api)
   const fallback = useMemo(() => fromFrames(frames), [frames])
   const ready = data?.state === 'ready' ? data : null
   const series = data?.series?.length ? data.series : fallback.series

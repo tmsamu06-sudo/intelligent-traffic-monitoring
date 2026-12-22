@@ -13,6 +13,11 @@ async function readList(path: string, signal: AbortSignal) {
 }
 
 export async function listVideos(signal: AbortSignal): Promise<PreviewItem[]> {
+  if (import.meta.env.VITE_RUN_MODE === 'api') {
+    const videos = await readList('/api/videos', signal)
+    if (!videos) throw new Error('Video API unavailable.')
+    return videos
+  }
   const catalog = await readList('/demo/catalog.json', signal)
   if (catalog) return catalog
   const snapshots: Snapshot[] | null = await readList('/snapshots/index.json', signal)

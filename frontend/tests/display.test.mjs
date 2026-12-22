@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { trail } from '../src/player/trails.ts'
 import { series } from '../src/charts/series.ts'
-import { evaluationFor } from '../src/data/evaluation.ts'
+import { evaluationFor, getEvaluation } from '../src/data/evaluation.ts'
 
 test('trails stop at gaps, ignore anonymous detections and limit history', () => {
   const samples = [1,2,4,5].map(frame => ({frame, id:1, box:[100,60,300,160]}))
@@ -27,4 +27,17 @@ test('replay UUID is bound to the selected clip and unsupported thresholds omit 
   const signal = new AbortController().signal
   assert.equal((await getEvaluation('new',.5,signal)).run_id,'new')
   assert.equal((await getEvaluation('next',.75,signal)).overall,null)
+})
+
+test('API evaluation preserves the run ID, polls pending responses and rejects stale data', async t => {
+  const signal = new AbortController().signal
+  const response = {run_id:'live/a', iou:.75, state:'pending'}
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, '/api/runs/live%2Fa/evaluation?iou=0.75')
+    assert.equal(options.signal, signal)
+    return Response.json(response, {status:202})
+  })
+  assert.equal((await getEvaluation('live/a', .75, signal)).state, 'pending')
+  response.run_id = 'old'
+  await assert.rejects(getEvaluation('live/a', .75, signal), /Inconsistent/)
 })

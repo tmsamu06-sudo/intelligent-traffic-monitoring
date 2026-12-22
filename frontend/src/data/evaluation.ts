@@ -1,5 +1,16 @@
 import type { Evaluation } from './contracts'
 
+export async function getEvaluation(runId: string, iou: number, signal: AbortSignal): Promise<Evaluation> {
+  const url = '/api/runs/' + encodeURIComponent(runId) + '/evaluation?iou=' + iou.toFixed(2)
+  const response = await fetch(url, { signal, cache: 'no-store' })
+  if (!response.ok) throw new Error('Evaluation request failed.')
+  const data: Evaluation = await response.json()
+  if (data.run_id !== runId || data.iou !== iou || (response.status === 202) !== (data.state === 'pending')) {
+    throw new Error('Inconsistent evaluation response.')
+  }
+  return data
+}
+
 // Scope the lookup to the selected clip. Replay UUIDs change on every start.
 export function evaluationFor(sourceId: string) {
   return async function getEvaluation(runId: string, iou: number, signal: AbortSignal): Promise<Evaluation> {
