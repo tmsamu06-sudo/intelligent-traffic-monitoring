@@ -28,6 +28,19 @@ DEMO_RUN = (ROOT / _demo).resolve() if _demo else None
 DEVICE = os.getenv("TRACKING_DEVICE", "mps" if sys.platform == "darwin" else "0")
 API = "/api"
 log = logging.getLogger("uvicorn.error")
+MODEL_PATHS = {
+    "v0": ROOT / "ai/model/runs/detect/yolo11_detector/weights/best.pt",
+    "v1": Path(
+        os.getenv(
+            "YOLO_V1_WEIGHTS",
+            str(ROOT / "ai/model/runs/detect/yolo11_detector_v1/weights/best.pt"),
+        )
+    ),
+}
+MODELS = {
+    "v0": {"id": "v0", "name": "YOLO11n V0", "weights_path": MODEL_PATHS["v0"]},
+    "v1": {"id": "v1", "name": "YOLO11n V1", "weights_path": MODEL_PATHS["v1"]},
+}
 
 
 def optional_module(name):
@@ -103,6 +116,18 @@ def lookup(run_id):
     return run
 
 
+@app.get(API + "/models")
+async def list_models():
+    return [
+        {
+            "id": model["id"],
+            "name": model["name"],
+            "available": model["weights_path"].is_file(),
+        }
+        for model in MODELS.values()
+    ]
+
+
 @app.post(
     API + "/runs",
     status_code=201,
@@ -112,7 +137,15 @@ def lookup(run_id):
         503: {"description": "Shared video integration is unavailable"},
     },
 )
-async def start_run(source_id: str = Body(embed=True, min_length=1)):
+async def start_run(
+    source_id: str = Body(embed=True, min_length=1),
+    model_id: str = Body(default="v0", embed=True),
+):
+    model = MODELS.get(model_id)
+    if model is None:
+        raise HTTPException(422, "Unknown model")
+    if not model["weights_path"].is_file():
+        raise HTTPException(503, f"Model weights are unavailable: {model['name']}")
     if videos is None:
         raise HTTPException(503, "Video catalog is not installed")
     try:
@@ -148,7 +181,9 @@ async def start_run(source_id: str = Body(embed=True, min_length=1)):
     if DEMO_RUN and not hasattr(videos, "iter_saved_frames"):
         raise HTTPException(503, "Replay reader is not installed")
     try:
-        info = await registry.start(source, DEMO_RUN, DEVICE, tracking.run_tracking)
+        info = await registry.start(
+            source, DEMO_RUN, DEVICE, tracking.run_tracking, model
+        )
     except Exception:
         log.exception("Could not start tracking")
         raise HTTPException(500, "Could not start tracking") from None

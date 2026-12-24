@@ -74,7 +74,6 @@ export default function App() {
             key={selection.revision}
             item={selected}
             clip={selected.snapshot}
-            revision={selection.revision}
             isCurrent={selection.isCurrent}
             layers={layers}
             onToggle={(key) =>

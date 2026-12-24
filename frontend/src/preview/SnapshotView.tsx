@@ -4,8 +4,10 @@ import { navigateTo, useEvaluationScroll } from "../hooks/useEvaluation";
 import { TrackingPanel } from "../tracking/TrackingPanel";
 import { Player } from "../player/Player";
 import { usePreview } from "./usePreview";
+import { useEffect, useState } from "react";
 import type {
   Layers,
+  ModelOption,
   SeriesPoint,
   Summary,
   VideoItem,
@@ -63,7 +65,6 @@ export function SnapshotView({
   clip,
   layers,
   onToggle,
-  revision,
   isCurrent,
   children,
 }: {
@@ -71,15 +72,31 @@ export function SnapshotView({
   clip?: Snapshot;
   layers: Layers;
   onToggle: (key: keyof Layers) => void;
-  revision: number;
   isCurrent: () => boolean;
   children: ReactNode;
 }) {
-  const autoStart = revision > 0;
-  const preview = usePreview(item, autoStart, isCurrent);
+  const [modelId, setModelId] = useState("v0");
+  const [models, setModels] = useState<ModelOption[]>([
+    { id: "v0", name: "YOLO11n V0", available: true },
+    { id: "v1", name: "YOLO11n V1", available: false },
+  ]);
+  const useApi = import.meta.env.VITE_RUN_MODE !== "demo";
+  useEffect(() => {
+    if (!useApi) return;
+    const controller = new AbortController();
+    fetch("/api/models", { signal: controller.signal })
+      .then((response) => {
+        if (!response.ok) throw new Error("Could not load models");
+        return response.json() as Promise<ModelOption[]>;
+      })
+      .then(setModels)
+      .catch(() => {});
+    return () => controller.abort();
+  }, [useApi]);
+  const preview = usePreview(item, false, isCurrent, modelId);
   const { stream, start, playback } = preview;
   const { history } = playback;
-  const snapshot = !autoStart && stream.status === "idle" ? clip : undefined;
+  const snapshot = stream.status === "idle" ? clip : undefined;
   const { run } = stream;
   const completed = stream.status === "completed" ? run : null;
   useEvaluationScroll(
@@ -115,12 +132,16 @@ export function SnapshotView({
         />
         <TrackingPanel
           sourceId={run?.source_id ?? item.source_id}
-          status={panelStatus(preview, !!snapshot, autoStart)}
+          status={panelStatus(preview, !!snapshot, false)}
           model={
             run
               ? [run.model_name, run.tracker_name].join(" + ")
               : "YOLO11 + ByteTrack"
           }
+          modelId={run?.model_id ?? modelId}
+          models={models}
+          modelLocked={!useApi || stream.status !== "idle"}
+          onModelChange={setModelId}
           points={points}
           totalFrames={run?.total_frames ?? item.total_frames}
           fps={run?.fps ?? item.fps}

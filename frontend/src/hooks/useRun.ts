@@ -41,14 +41,14 @@ export function useRun(
     return release;
   }, [release, sourceId]);
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (modelId = "v0") => {
     if (!isCurrent()) return;
     release();
     const attempt: Attempt = { controller: new AbortController() };
     current.current = attempt;
     setState({ ...initialRun, status: "starting" });
     try {
-      const run = await client.startRun(sourceId, attempt.controller.signal);
+      const run = await client.startRun(sourceId, attempt.controller.signal, modelId);
       if (!isCurrent() || current.current !== attempt) {
         await client.stopRun(run.run_id);
         return;

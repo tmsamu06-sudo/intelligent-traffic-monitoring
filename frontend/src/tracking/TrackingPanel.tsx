@@ -1,4 +1,4 @@
-import type { Layers, SeriesPoint } from "../data/contracts";
+import type { Layers, ModelOption, SeriesPoint } from "../data/contracts";
 import { CountChart } from "../charts/CountChart";
 import { LayerSwitches } from "./LayerSwitches";
 import s from "../App.module.css";
@@ -15,6 +15,10 @@ interface Props {
     | "Stopped"
     | "Failed";
   model: string;
+  modelId: string;
+  models: ModelOption[];
+  modelLocked: boolean;
+  onModelChange: (modelId: string) => void;
   points: SeriesPoint[];
   totalFrames: number;
   fps: number;
@@ -26,6 +30,10 @@ export function TrackingPanel({
   sourceId,
   status,
   model,
+  modelId,
+  models,
+  modelLocked,
+  onModelChange,
   points,
   totalFrames,
   fps,
@@ -42,6 +50,27 @@ export function TrackingPanel({
         </span>
       </div>
       <p>{model}</p>
+      <div className={s.modelSelect}>
+        <span>Detection model</span>
+        <div className={s.modelChoices} role="radiogroup" aria-label="Detection model">
+          {models.map((option) => (
+            <button
+              className={option.id === modelId ? s.modelActive : undefined}
+              key={option.id}
+              type="button"
+              role="radio"
+              aria-checked={option.id === modelId}
+              aria-label={option.name}
+              title={option.name}
+              disabled={modelLocked}
+              onClick={() => onModelChange(option.id)}
+            >
+              <strong>{option.name.replace("YOLO11n ", "")}</strong>
+              <small>Detector</small>
+            </button>
+          ))}
+        </div>
+      </div>
       <div className={s.count}>
         <strong>
           {current ? String(current.tracked_count).padStart(2, "0") : "—"}

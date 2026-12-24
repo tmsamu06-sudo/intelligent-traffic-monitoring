@@ -20,6 +20,9 @@ class Run:
     run_dir: Path
     mode: str
     device: str
+    model_id: str = "v0"
+    model_name: str = "YOLO11n V0"
+    weights_path: Path | None = None
     status: str = "running"
     stop_event: Event = field(default_factory=Event)
     messages: list = field(default_factory=list)
@@ -41,7 +44,8 @@ class Run:
         return dict(
             run_id=self.run_id,
             mode=self.mode,
-            model_name="YOLO11n",
+            model_id=self.model_id,
+            model_name=self.model_name,
             tracker_name="ByteTrack",
             **{k: self.source[k] for k in fields},
         )
@@ -68,11 +72,19 @@ class Registry:
         self.active = None
         self.runs = {}
 
-    async def start(self, source, demo_run, device, worker):
+    async def start(self, source, demo_run, device, worker, model=None):
         async with self.lock:
             if self.active is not None:
                 return None
             run = await asyncio.to_thread(allocate, source, demo_run, device)
+            model = model or {
+                "id": "v0",
+                "name": "YOLO11n V0",
+                "weights_path": ROOT / "ai/model/runs/detect/yolo11_detector/weights/best.pt",
+            }
+            run.model_id = model["id"]
+            run.model_name = model["name"]
+            run.weights_path = model["weights_path"]
             info = run.info()
             run.task = asyncio.create_task(self._execute(run, worker))
             self.runs[run.run_id] = self.active = run
@@ -166,7 +178,12 @@ def run_tracking(run, emit, stop_event):
         draw_track_history,
     )
 
-    settings = utils.validate_settings({"device": tracker.parse_device(run.device)})
+    settings = utils.validate_settings(
+        {
+            "device": tracker.parse_device(run.device),
+            "weights_path": str(run.weights_path),
+        }
+    )
     source = utils.inspect_source(run.source["first_image"], expected_fps=25)
     for key in ("source_id", "total_frames", "width", "height", "fps"):
         if run.source[key] != source[key]:
@@ -174,6 +191,11 @@ def run_tracking(run, emit, stop_event):
 
     started = time.perf_counter()
     metadata = utils.build_run_metadata(run.run_dir, source, settings)
+    metadata["model_selection"] = {
+        "id": run.model_id,
+        "name": run.model_name,
+        "weights_path": str(run.weights_path),
+    }
     metadata["execution"][
         "timing_scope"
     ] = "Frame reading, tracking and visualization, excluding export and delivery."

@@ -16,9 +16,16 @@ export interface Run {
   fps: number;
   total_frames: number;
   model_name: string;
+  model_id?: string;
   tracker_name: string;
   evaluation_ious?: number[];
   mode?: "live" | "replay";
+}
+
+export interface ModelOption {
+  id: string;
+  name: string;
+  available: boolean;
 }
 
 export type ClassId = 0 | 1 | 2 | 3;

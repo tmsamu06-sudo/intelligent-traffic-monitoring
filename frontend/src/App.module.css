@@ -70,6 +70,72 @@ section + section {
   border: 1px solid #c8d0de;
   overflow: hidden;
 }
+.modelSelect {
+  display: grid;
+  gap: 9px;
+  margin: 8px 0 16px;
+  color: #344054;
+  font-size: 13px;
+  font-weight: 600;
+}
+.modelChoices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.modelChoices button {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  min-height: 50px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: #475467;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+.modelChoices button:hover:enabled:not(.modelActive) {
+  background: #eef2f6;
+  color: #1d2939;
+}
+.modelChoices button:focus {
+  outline: none;
+}
+.modelChoices button:focus-visible {
+  box-shadow: 0 0 0 3px rgb(36 95 158 / 20%);
+}
+.modelChoices button strong {
+  font-size: 14px;
+  line-height: 1.2;
+}
+.modelChoices button small {
+  color: #667085;
+  font-size: 11px;
+  font-weight: 450;
+  line-height: 1.2;
+}
+.modelChoices button.modelActive {
+  border-color: #9ac7f5;
+  background: #d9ecff;
+  color: #0756a4;
+}
+.modelChoices button.modelActive small {
+  color: #1769b0;
+}
+.modelChoices button:disabled:not(.modelActive) {
+  color: #98a2b3;
+  cursor: default;
+}
+.modelChoices button:disabled:not(.modelActive) small {
+  color: #98a2b3;
+}
+.modelChoices button:disabled.modelActive {
+  cursor: default;
+}
 figcaption {
   padding: 16px 20px;
   font-weight: 600;

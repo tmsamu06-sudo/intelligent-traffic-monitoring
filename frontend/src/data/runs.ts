@@ -1,7 +1,7 @@
 import type { Frame, Run, RunEvent } from "./contracts";
 
 export interface RunClient {
-  startRun(sourceId: string, signal: AbortSignal): Promise<Run>;
+  startRun(sourceId: string, signal: AbortSignal, modelId?: string): Promise<Run>;
   subscribe(runId: string, onEvent: (event: RunEvent) => void): () => void;
   stopRun(runId: string): Promise<void>;
 }
@@ -85,10 +85,14 @@ async function stop(runId: string) {
     throw new Error("Unexpected stop response.");
 }
 
-export function startRun(sourceId: string, signal: AbortSignal): Promise<Run> {
+export function startRun(
+  sourceId: string,
+  signal: AbortSignal,
+  modelId = "v0",
+): Promise<Run> {
   return enqueue(async () => {
     signal.throwIfAborted();
-    const run: Run = await post("", { source_id: sourceId });
+    const run: Run = await post("", { source_id: sourceId, model_id: modelId });
     if (!run.run_id) throw new Error("Missing tracking run ID.");
     if (signal.aborted || run.source_id !== sourceId) {
       await stop(run.run_id);

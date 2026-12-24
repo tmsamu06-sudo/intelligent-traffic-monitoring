@@ -2,6 +2,8 @@
 
 Track cars, buses, vans and other vehicles in UA-DETRAC image sequences or video files. The Python module combines a custom YOLO11n detector with ByteTrack. It produces an annotated MP4, per-frame and per-track CSV files, run metadata and a diagnostic summary.
 
+The web app lets you select detector V0 or V1 before a run. The selected checkpoint is fixed once processing starts. V1 is shown as unavailable until its checkpoint is installed; see the [tracking guide](documentation/tracking.md#selecting-a-detector-version-in-the-web-app).
+
 **[Start with the tracking guide](documentation/tracking.md)** for installation, local model placement, command-line options and the Python interface. A fresh clone requires the trained weights and input media.
 
 From the repository root, after setup, try a short CPU run.

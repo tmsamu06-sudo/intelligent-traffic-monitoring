@@ -143,6 +143,12 @@ Ultralytics provides YOLO detection and ByteTrack association. The team implemen
 
 One session owns one model and its history for one source. Each frame makes one `model.track(..., persist=True)` call. ByteTrack first associates confident detections and can use weaker detections to maintain existing tracks. A longer retention window gives lost tracks more time to reconnect and can also associate different vehicles incorrectly.
 
+### Selecting a detector version in the web app
+
+Before starting a live run, choose `YOLO11n V0` or `YOLO11n V1` in the Tracking details panel. The selection is sent as `model_id` in `POST /api/runs` and is fixed for the whole run. The selector locks as soon as the run starts, including while playback is paused. `GET /api/models` reports each version and whether its checkpoint is available. V0 uses `ai/model/runs/detect/yolo11_detector/weights/best.pt`. V1 defaults to `ai/model/runs/detect/yolo11_detector_v1/weights/best.pt`; set `YOLO_V1_WEIGHTS` before starting the API to use another checkpoint path. The backend rejects a run if the selected checkpoint is missing.
+
+Both V0 and V1 checkpoints are present in the current checkout. The V1 SHA-256 digest matches `documentation/detector_v1/model.sha256`. Saved demo replays display recorded frames and do not rerun predictions.
+
 | Tracker option      |   V0 |   V1 | Role                                                         |
 | ------------------- | ---: | ---: | ------------------------------------------------------------ |
 | `track_high_thresh` | 0.25 | 0.25 | First association stage                                      |

@@ -8,6 +8,7 @@ export function usePreview(
   item: VideoItem,
   autoStart: boolean,
   isCurrent: () => boolean,
+  modelId: string,
 ) {
   const useApi = import.meta.env.VITE_RUN_MODE !== "demo";
   const stream = useRun(
@@ -21,12 +22,12 @@ export function usePreview(
     if (!autoStart) return;
     let cancelled = false;
     queueMicrotask(() => {
-      if (!cancelled) void startRun();
+      if (!cancelled) void startRun(modelId);
     });
     return () => {
       cancelled = true;
     };
-  }, [autoStart, startRun]);
+  }, [autoStart, startRun, modelId]);
 
   useEffect(() => {
     if (playback.imageError) void stop();
@@ -34,7 +35,7 @@ export function usePreview(
 
   function start() {
     playback.reset();
-    void startRun();
+    void startRun(modelId);
   }
 
   return { stream, playback, start };
