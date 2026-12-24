@@ -73,6 +73,7 @@ export default function App() {
           <SnapshotView
             key={selection.revision}
             item={selected}
+            autoReplay={selection.revision > 0}
             clip={selected.snapshot}
             isCurrent={selection.isCurrent}
             layers={layers}

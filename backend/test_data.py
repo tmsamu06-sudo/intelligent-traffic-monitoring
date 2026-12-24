@@ -75,7 +75,11 @@ class DataTests(TestCase):
         )
         videos.catalog.cache_clear()
         self.addCleanup(videos.catalog.cache_clear)
+        # Contract tests mock the worker and must also run in a fresh clone.
+        weights = root / "fixture.pt"
+        weights.touch()
         for context in (
+            patch.dict(main.MODELS, {"v0": {**main.MODELS["v0"], "weights_path": weights}}),
             patch.object(videos, "DATA", self.data),
             patch.dict(os.environ, DEMO_RUN=""),
             patch.object(main, "DEMO_RUN", None),
@@ -118,6 +122,22 @@ class DataTests(TestCase):
         self.assertNotIn("frame_bgr", event.model_dump_json())
         self.assertEqual(event.tracked_count, 0)
         self.assertEqual(len(event.observations), 1)
+
+    def test_missing_live_weights(self):
+        main.MODELS["v0"]["weights_path"].unlink()
+        client = TestClient(main.app)
+        response = client.post("/api/runs", json={"source_id": "MVI_1"})
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("Model weights are unavailable", response.json()["detail"])
+
+    def test_validation_split_replay_catalog(self):
+        self.images.rename(self.data / "images/val")
+        meta = self.folder / "run_metadata.json"
+        meta.write_text(meta.read_text().replace("images/test/", "images/val/"))
+        with patch.dict(os.environ, DEMO_RUN=str(self.folder)):
+            response = TestClient(main.app).get("/api/videos?split=test")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()[0]["source_id"], "MVI_1")
 
     def test_invalid_export(self):
         path = self.folder / "frames.csv"
@@ -184,6 +204,8 @@ class DataTests(TestCase):
             )
             self.assertEqual(response.status_code, 201)
             run = RunInfo.model_validate(response.json())
+            self.assertIsNone(run.model_id)
+            self.assertEqual(run.mode, "replay")
             url = f"/api/runs/{run.run_id}"
             with client.websocket_connect(url + "/events") as socket:
                 first = socket.receive_json()

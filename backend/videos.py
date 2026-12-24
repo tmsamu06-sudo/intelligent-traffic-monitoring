@@ -116,8 +116,6 @@ def list_videos(split: str = "test"):
     if split != "test":
         raise HTTPException(422, "Only the test video split is supported")
     sources = current_catalog()
-    if sources and any(source["split"] != "test" for source in sources.values()):
-        raise HTTPException(409, "The test split is unavailable")
     return [
         VideoItem(
             source_id=name,

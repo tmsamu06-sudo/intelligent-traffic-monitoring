@@ -20,7 +20,7 @@ class Run:
     run_dir: Path
     mode: str
     device: str
-    model_id: str = "v0"
+    model_id: str | None = "v0"
     model_name: str = "YOLO11n V0"
     weights_path: Path | None = None
     status: str = "running"
@@ -85,6 +85,11 @@ class Registry:
             run.model_id = model["id"]
             run.model_name = model["name"]
             run.weights_path = model["weights_path"]
+            if demo_run:
+                metadata = json.loads((demo_run / "run_metadata.json").read_text())
+                saved = metadata.get("model_selection", {})
+                run.model_id = saved.get("id")
+                run.model_name = saved.get("name") or "Recorded detector"
             info = run.info()
             run.task = asyncio.create_task(self._execute(run, worker))
             self.runs[run.run_id] = self.active = run

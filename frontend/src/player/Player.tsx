@@ -63,7 +63,7 @@ export function Player({
         ? "Resume"
         : "Pause"
       : status === "idle"
-        ? "Start replay"
+        ? (import.meta.env.VITE_RUN_MODE === "demo" ? "Start replay" : "Start processing")
         : "Replay";
   const message = !item.available
     ? item.reason
@@ -71,7 +71,7 @@ export function Player({
       ? "Stopped"
       : status === "idle"
         ? "Ready to play"
-        : "Loading replay…";
+        : "Loading frames…";
 
   return (
     <figure ref={container} className={s.player}>
@@ -96,7 +96,7 @@ export function Player({
               />
             </>
           ) : (
-            <span role="status">{error ? "Replay unavailable" : message}</span>
+            <span role="status">{error ? "Input unavailable" : message}</span>
           )}
         </div>
       </div>

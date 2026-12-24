@@ -65,6 +65,7 @@ export function SnapshotView({
   clip,
   layers,
   onToggle,
+  autoReplay,
   isCurrent,
   children,
 }: {
@@ -72,12 +73,13 @@ export function SnapshotView({
   clip?: Snapshot;
   layers: Layers;
   onToggle: (key: keyof Layers) => void;
+  autoReplay: boolean;
   isCurrent: () => boolean;
   children: ReactNode;
 }) {
   const [modelId, setModelId] = useState("v0");
   const [models, setModels] = useState<ModelOption[]>([
-    { id: "v0", name: "YOLO11n V0", available: true },
+    { id: "v0", name: "YOLO11n V0", available: false },
     { id: "v1", name: "YOLO11n V1", available: false },
   ]);
   const useApi = import.meta.env.VITE_RUN_MODE !== "demo";
@@ -93,7 +95,7 @@ export function SnapshotView({
       .catch(() => {});
     return () => controller.abort();
   }, [useApi]);
-  const preview = usePreview(item, false, isCurrent, modelId);
+  const preview = usePreview(item, !useApi && autoReplay, isCurrent, modelId);
   const { stream, start, playback } = preview;
   const { history } = playback;
   const snapshot = stream.status === "idle" ? clip : undefined;
@@ -135,11 +137,11 @@ export function SnapshotView({
           status={panelStatus(preview, !!snapshot, false)}
           model={
             run
-              ? [run.model_name, run.tracker_name].join(" + ")
+              ? [(run.mode === "live" ? "Live inference" : "Saved replay"), run.model_name + " + " + run.tracker_name].join(" · ")
               : "YOLO11 + ByteTrack"
           }
           modelId={run?.model_id ?? modelId}
-          models={models}
+          models={useApi ? models : []}
           modelLocked={!useApi || stream.status !== "idle"}
           onModelChange={setModelId}
           points={points}

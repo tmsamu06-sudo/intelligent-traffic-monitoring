@@ -2,14 +2,18 @@
 
 
 def references(path, width, height):
-    if not path.is_file():
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError):
         return None
     boxes = []
-    for line in path.read_text().splitlines():
+    for line in lines:
+        if not line.strip():
+            continue
         try:
             label, x, y, w, h = map(float, line.split())
         except ValueError:
-            continue
+            return None
         if (
             label in range(4)
             and 0 <= x <= 1
@@ -28,6 +32,8 @@ def references(path, width, height):
                     ],
                 )
             )
+        else:
+            return None
     return boxes
 
 

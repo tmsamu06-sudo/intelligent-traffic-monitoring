@@ -19,6 +19,7 @@ from pathlib import Path
 
 from fastapi import Body, FastAPI, HTTPException, Response
 from fastapi.encoders import jsonable_encoder
+from fastapi.staticfiles import StaticFiles
 
 from . import streaming, tracking
 
@@ -118,6 +119,8 @@ def lookup(run_id):
 
 @app.get(API + "/models")
 async def list_models():
+    if DEMO_RUN:
+        return []
     return [
         {
             "id": model["id"],
@@ -144,7 +147,7 @@ async def start_run(
     model = MODELS.get(model_id)
     if model is None:
         raise HTTPException(422, "Unknown model")
-    if not model["weights_path"].is_file():
+    if DEMO_RUN is None and not model["weights_path"].is_file():
         raise HTTPException(503, f"Model weights are unavailable: {model['name']}")
     if videos is None:
         raise HTTPException(503, "Video catalog is not installed")
@@ -260,3 +263,9 @@ async def get_evaluation(run_id: str, response: Response, iou: float = 0.50):
             return result
     response.status_code = 202
     return dict(base, state="pending", reason=None)
+
+
+# Serve the packaged production UI after registering API and WebSocket routes.
+frontend_build = ROOT / "frontend/dist"
+if (frontend_build / "index.html").is_file():
+    app.mount("/", StaticFiles(directory=frontend_build, html=True), name="frontend")
