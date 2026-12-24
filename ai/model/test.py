@@ -1,117 +1,115 @@
-"""Compare the project's V0 and V1 YOLO11n checkpoints on fixed test samples."""
+"""Paired detector evaluation. Run with python -m ai.model.test from the project root."""
 import csv
+import hashlib
+import json
+import shutil
+import sys
+from collections import Counter
+from datetime import datetime
 from pathlib import Path
 
 import torch
 import yaml
-from ultralytics import YOLO
+from PIL import Image
+from ultralytics import YOLO, __version__
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from backend.evaluation import read_labels, scores
+from backend.tracking import match_frame
 
 ROOT = Path(__file__).resolve().parents[2]
-V0 = ROOT / "ai/model/runs/detect/yolo11_detector/weights/best.pt"
-V1 = ROOT / "ai/model/runs/detect/yolo11_detector_v1/weights/best.pt"
 SAMPLES = ROOT / "documentation/detector_v0_v1_test_samples.csv"
-OUTPUT = ROOT / "outputs/model_comparison"
-NAMES = {0: "car", 1: "bus", 2: "van", 3: "others"}
+NAMES = ["car", "bus", "van", "others"]
 
 
-def main():
-    for path in (V0, V1, SAMPLES):
-        if not path.is_file():
-            raise FileNotFoundError(f"Required file not found: {path}")
-
-    with SAMPLES.open(newline="", encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
-    if len(rows) < 20:
-        raise ValueError("The fixed test manifest must contain at least 20 samples")
-    images = [ROOT / row["image"] for row in rows]
-    if any(not p.is_file() for p in images):
-        raise FileNotFoundError("One or more test images are missing")
-
-    OUTPUT.mkdir(parents=True, exist_ok=True)
-    image_list = OUTPUT / "test_images.txt"
-    image_list.write_text("\n".join(str(p) for p in images) + "\n", encoding="utf-8")
-    data = OUTPUT / "test_data.yaml"
-    data.write_text(
-        yaml.safe_dump(
-            {
-                "path": str(ROOT / "ai/dataset"),
-                "train": str(image_list),
-                "val": str(image_list),
-                "test": str(image_list),
-                "names": NAMES,
-            },
-            sort_keys=False,
-        ),
-        encoding="utf-8",
-    )
-
-    device = "0" if torch.cuda.is_available() else (
-        "mps" if getattr(torch.backends, "mps", None) and torch.backends.mps.is_available() else "cpu"
-    )
-    print(f"Comparing {len(rows)} fixed test images on {device}.")
-    summary = []
-    predictions_by_model = {}
-    for name, weights in (("v0", V0), ("v1", V1)):
-        model = YOLO(str(weights))
-        metrics = model.val(
-            data=str(data), split="test", imgsz=640, device=device,
-            project=str(OUTPUT), name=f"{name}_validation", exist_ok=True,
-            plots=True, verbose=False,
-        )
-        results = model.predict(
-            source=[str(p) for p in images], imgsz=640, conf=0.25, iou=0.70,
-            device=device, verbose=False,
-        )
-        predicted = []
-        for result in results:
-            counts = [0, 0, 0, 0]
-            if result.boxes is not None:
-                for class_id in result.boxes.cls.cpu().numpy().astype(int):
-                    if 0 <= class_id < 4:
-                        counts[class_id] += 1
-            predicted.append(counts)
-        predictions_by_model[name] = predicted
-        box = metrics.box
-        summary.append({
-            "model": name,
-            "precision": box.mp,
-            "recall": box.mr,
-            "mAP50": box.map50,
-            "mAP50-95": box.map,
-        })
-        print(f"{name.upper()}: P={box.mp:.4f}, R={box.mr:.4f}, "
-              f"mAP50={box.map50:.4f}, mAP50-95={box.map:.4f}")
-
-    fields = list(rows[0].keys())
-    with SAMPLES.open(newline="", encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
-    for i, row in enumerate(rows):
-        gt = [int(row[f"gt_{name}"]) for name in NAMES.values()]
-        for model_name in ("v0", "v1"):
-            predicted = predictions_by_model[model_name][i]
-            for class_id, class_name in NAMES.items():
-                row[f"{model_name}_{class_name}"] = predicted[class_id]
-            row[f"exact_count_{model_name}"] = str(predicted == gt).lower()
-        v0_exact = row["exact_count_v0"] == "true"
-        v1_exact = row["exact_count_v1"] == "true"
-        row["decision"] = (
-            "Both exact" if v0_exact and v1_exact else
-            "V0 exact count" if v0_exact else
-            "V1 exact count" if v1_exact else
-            "Neither exact count"
-        )
-    with SAMPLES.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=fields)
+def write_table(path, rows):
+    with path.open("x", newline="", encoding="utf-8") as stream:
+        writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
 
-    summary_path = ROOT / "documentation/detector_v0_v1_summary.csv"
-    with summary_path.open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=summary[0].keys())
-        writer.writeheader()
-        writer.writerows(summary)
-    print(f"Per-sample results: {SAMPLES}")
-    print(f"Aggregate results: {summary_path}")
+
+def main():
+    with SAMPLES.open(encoding="utf-8") as stream:
+        rows = list(csv.DictReader(stream))
+    sources = {row["source_id"] for row in rows}
+    if len(sources) != len(rows) or len(rows) < 20:
+        raise ValueError("Expected at least 20 distinct sequences")
+    output = ROOT / "outputs/model_comparison" / datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+    output.mkdir(parents=True)
+    labels = []
+    images = []
+    for split in ("train", "val"):
+        if any(p.name.split("_img")[0] in sources for p in (ROOT / "ai/dataset/images" / split).glob("*.jpg")):
+            raise ValueError("A test sequence also appears in training or validation")
+    for row in rows:
+        for kind, key in (("images", "image"), ("labels", "label")):
+            path = ROOT / row[key]
+            if path.parent != ROOT / "ai/dataset" / kind / "test" or not path.stem.startswith(row["source_id"] + "_img"):
+                raise ValueError(f"Invalid test path: {path}")
+            dest = output / kind / "test" / path.name
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(path, dest)
+        image = output / "images/test" / Path(row["image"]).name
+        if image.stem != dest.stem:
+            raise ValueError("Image and label names differ")
+        with Image.open(image) as im:
+            boxes = read_labels(dest, *im.size)
+        if boxes is None:
+            raise ValueError(f"Invalid labels: {dest}")
+        counts = Counter(box["class_id"] for box in boxes)
+        if any(counts[i] != int(row["gt_" + n]) for i, n in enumerate(NAMES)):
+            raise ValueError(f"Manifest does not match labels: {dest}")
+        images.append(image)
+        labels.append(boxes)
+
+    data = output / "data.yaml"
+    data.write_text(yaml.safe_dump(dict(path=str(output), train="images/test", val="images/test", test="images/test", names=NAMES)))
+    device = "0" if torch.cuda.is_available() else "cpu"
+    settings = dict(imgsz=640, device=device, iou=0.70, batch=1, half=False, rect=True, verbose=False)
+    summary = []
+    cases = [dict(sample_id=r["sample_id"], source_id=r["source_id"], image=r["image"], label=r["label"],
+                  expected_counts=[int(r["gt_" + n]) for n in NAMES]) for r in rows]
+    for version, folder in (("v0", "yolo11_detector"), ("v1", "yolo11_detector_v1")):
+        weights = ROOT / "ai/model/runs/detect" / folder / "weights/best.pt"
+        model = YOLO(weights)
+        if list(model.names.values()) != NAMES:
+            raise ValueError("Unexpected detector classes")
+        ap = model.val(data=str(data), split="test", conf=0.001, workers=0, plots=False,
+                       project=str(output), name=version, **settings).box
+        totals = Counter()
+        count_errors = []
+        with (output / f"{version}_boxes.jsonl").open("x") as raw:
+            for case, path, gt in zip(cases, images, labels):
+                result = model.predict(str(path), conf=0.25, **settings)[0]
+                predictions = [dict(class_id=int(cls), confidence=conf, bbox_xyxy=xy)
+                               for cls, conf, xy in zip(result.boxes.cls.tolist(), result.boxes.conf.tolist(), result.boxes.xyxy.tolist())]
+                raw.write(json.dumps(dict(sample_id=case["sample_id"], predictions=predictions)) + "\n")
+                matched = match_frame(predictions, gt, 0.50)
+                for stats in matched.values():
+                    totals.update(stats)
+                counts = Counter(p["class_id"] for p in predictions)
+                observed = [counts[i] for i in range(4)]
+                delta = [a - b for a, b in zip(observed, case["expected_counts"])]
+                case[version + "_counts"] = observed
+                case[version + "_minus_gt"] = delta
+                case[version + "_exact"] = not any(delta)
+                case[version + "_fp"] = sum(s["fp"] for s in matched.values())
+                case[version + "_fn"] = sum(s["fn"] for s in matched.values())
+                count_errors.append(abs(sum(delta)))
+        summary.append(dict(model=version, sha256=hashlib.sha256(weights.read_bytes()).hexdigest(),
+                            device=device, ultralytics=__version__, **scores(**totals),
+                            map50=ap.map50, map50_95=ap.map, exact=sum(c[version+"_exact"] for c in cases),
+                            count_mae=sum(count_errors)/len(cases)))
+    for c in cases:
+        c["difference_v1_minus_v0"] = [b-a for a,b in zip(c["v0_counts"], c["v1_counts"])]
+        c["rule"] = "Exact count in all four classes"
+        c["scenario"] = "Dense traffic" if sum(c["expected_counts"]) >= 15 else "Traffic surveillance"
+    write_table(output / "cases.csv", cases)
+    write_table(output / "summary.csv", summary)
+    print(output)
 
 
 if __name__ == "__main__":

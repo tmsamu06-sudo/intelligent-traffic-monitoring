@@ -16,7 +16,7 @@ export interface Run {
   fps: number;
   total_frames: number;
   model_name: string;
-  model_id?: string;
+  model_id?: string | null;
   tracker_name: string;
   evaluation_ious?: number[];
   mode?: "live" | "replay";

@@ -34,6 +34,7 @@ class VideoItem(StartRequest):
 
 
 class RunInfo(StartRequest):
+    model_id: str | None = None
     run_id: str
     width: Index
     height: Index

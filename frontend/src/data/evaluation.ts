@@ -30,7 +30,7 @@ export function evaluationFor(sourceId: string) {
     signal: AbortSignal,
   ): Promise<Evaluation> {
     const url =
-      "/demo/" + encodeURIComponent(sourceId) + "/evaluation-0.50.json";
+      "/demo/" + encodeURIComponent(sourceId) + "/evaluation-" + iou.toFixed(2) + ".json";
     const response = await fetch(url, { signal });
     if (
       response.status === 404 ||
@@ -53,7 +53,7 @@ export function evaluationFor(sourceId: string) {
     const result: Evaluation = await response.json();
     if (
       result.source_id !== sourceId ||
-      result.iou !== 0.5 ||
+      ![0.5, 0.75].includes(result.iou) ||
       !Array.isArray(result.series) ||
       !Array.isArray(result.by_class)
     )
@@ -69,7 +69,7 @@ export function evaluationFor(sourceId: string) {
         reason:
           iou === result.iou
             ? result.reason
-            : "Only IoU 0.50 is available in this replay.",
+            : "No matching saved evaluation for this threshold.",
       };
     }
     return { ...result, run_id: runId };

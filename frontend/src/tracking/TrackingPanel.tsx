@@ -50,7 +50,7 @@ export function TrackingPanel({
         </span>
       </div>
       <p>{model}</p>
-      <div className={s.modelSelect}>
+      {models.length > 0 && <div className={s.modelSelect}>
         <span>Detection model</span>
         <div className={s.modelChoices} role="radiogroup" aria-label="Detection model">
           {models.map((option) => (
@@ -62,7 +62,7 @@ export function TrackingPanel({
               aria-checked={option.id === modelId}
               aria-label={option.name}
               title={option.name}
-              disabled={modelLocked}
+              disabled={modelLocked || !option.available}
               onClick={() => onModelChange(option.id)}
             >
               <strong>{option.name.replace("YOLO11n ", "")}</strong>
@@ -70,7 +70,7 @@ export function TrackingPanel({
             </button>
           ))}
         </div>
-      </div>
+      </div>}
       <div className={s.count}>
         <strong>
           {current ? String(current.tracked_count).padStart(2, "0") : "—"}

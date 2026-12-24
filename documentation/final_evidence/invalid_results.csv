@@ -1,0 +1,7 @@
+case_id,source,fps,expected,v0,v1,decision,difference
+ERR-01,missing.jpg,25,does not exist,Cannot start tracking: Source does not exist: missing.jpg,Cannot start tracking: Source does not exist: missing.jpg,PASS,Both reject before inference
+ERR-02,empty_img00001.jpg,25,Cannot read,Cannot start tracking: Cannot read first frame,Cannot start tracking: Cannot read first frame,PASS,Both reject before inference
+ERR-03,corrupt.mp4,25,Cannot open video,Cannot start tracking: Cannot open video,Cannot start tracking: Cannot open video,PASS,Both reject before inference
+ERR-04,unsupported.txt,25,Unsupported format,Cannot start tracking: Unsupported format: .txt,Cannot start tracking: Unsupported format: .txt,PASS,Both reject before inference
+ERR-05,gap_img00001.jpg,25,Missing or duplicate,Cannot start tracking: Missing or duplicate frames in gap,Cannot start tracking: Missing or duplicate frames in gap,PASS,Both reject before inference
+ERR-06,ai/dataset/images/test/MVI_39031_img00285.jpg,0,valid source FPS,Cannot start tracking: Image sequences require a valid source FPS,Cannot start tracking: Image sequences require a valid source FPS,PASS,Both reject before inference

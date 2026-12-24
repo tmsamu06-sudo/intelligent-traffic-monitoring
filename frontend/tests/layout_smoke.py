@@ -15,7 +15,12 @@ def main():
         overlay = page.locator("figure svg[viewBox='0 0 960 540']")
         for width, height in [(1536, 1024), (1280, 720), (390, 844)]:
             page.set_viewport_size(dict(width=width, height=height))
-            assert image.bounding_box() == overlay.bounding_box()
+            # Read both rectangles in one layout pass while navigation may scroll.
+            assert image.evaluate("""img => {
+                const frame = img.getBoundingClientRect();
+                const layer = img.parentElement.querySelector('svg').getBoundingClientRect();
+                return ['x', 'y', 'width', 'height'].every(key => frame[key] === layer[key]);
+            }""")
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             panel = page.locator("aside").bounding_box()
             assert (panel["y"] > image.bounding_box()["y"] + 50) == (width == 390)

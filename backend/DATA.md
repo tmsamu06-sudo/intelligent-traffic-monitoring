@@ -16,7 +16,7 @@ npm ci
 VITE_RUN_MODE=api npm run dev
 ```
 
-Omit VITE_RUN_MODE to use the local static demo. The API does not need frontend/public/demo.
+Set VITE_RUN_MODE=demo to use the local static demo. The API does not need frontend/public/demo.
 For live tracking start the same server without DEMO_RUN. Set TRACKING_DEVICE=0
 for the first CUDA device. Restart after changing the dataset or mode because
 the catalog and thumbnails are cached. A saved export must include completed

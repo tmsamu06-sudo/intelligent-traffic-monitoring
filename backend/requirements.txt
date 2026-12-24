@@ -1,2 +1,8 @@
 fastapi
 uvicorn[standard]
+ultralytics==8.4.215
+lap==0.5.14
+opencv-python==5.1.0.95
+pydantic>=2,<3
+Pillow
+PyYAML
